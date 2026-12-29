@@ -1,7 +1,26 @@
 <p align="center">
   <img src="./logo.png" width="180" alt="ThunderBucket Arcade">
 </p>
+<table align="center">
+  <p align="center">
+  <img src="https://img.shields.io/badge/▶_Play-ARCADE-F3CF75?labelColor=23334D">
+  <img src="https://img.shields.io/badge/Games-5-F3CF75?labelColor=23334D">
+  <img src="https://img.shields.io/badge/Coins-FREE-F3CF75?labelColor=23334D">
+  <br>
+  <img src="https://img.shields.io/badge/Offline-READY-A8BCD6?labelColor=23334D">
+  <img src="https://img.shields.io/badge/Dependencies-ZERO-A8BCD6?labelColor=23334D">
+  <img src="https://img.shields.io/badge/HTML5-ARCADE-F3CF75?labelColor=23334D&logo=html5&logoColor=white">
+</p>
 
+<p align="center">
+  <img src="2.PNG" width="15.5%">
+  <img src="1.PNG" width="15.5%">
+  <img src="3.PNG" width="15.5%">
+  <img src="4.PNG" width="15.5%">
+  <img src="5.PNG" width="15.5%">
+  <img src="6.PNG" width="15.5%">
+</p>
+</table>
 <h1 align="center">⚡ThunderBucket Arcade</h1>
 
 <p align="center">
