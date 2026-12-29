@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ThunderBucket Arcade · Launcher preview</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script defer src="launcher.js"></script>
+  <style>
+    :root {
+      color: #293652;
+      background: #f9f5e6;
+      font: 1rem/1.55 ui-monospace, monospace;
+    }
+    body {
+      margin: 0;
+      padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+        92px max(24px, env(safe-area-inset-left));
+    }
+    main { max-width: 680px; margin: 8vh auto 0; }
+    header {
+      border-bottom: 3px solid;
+      padding-bottom: 12px;
+      font-weight: 700;
+      font-size: .8rem;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 {
+      font: 700 clamp(2.5rem, 8vw, 5rem)/.96 Georgia, serif;
+      letter-spacing: -.055em;
+      margin: .42em 0 .35em;
+      max-width: 10ch;
+    }
+    p { max-width: 48ch; }
+    a { color: inherit; text-underline-offset: 4px; }
+    .guide { border-left: 4px solid #293652; background: #d6e1f1; padding: 12px 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>ThunderBucket Arcade</header>
+    <h1>Arcade in the corner.</h1>
+    <p class="guide">Tap the lightning bucket to open the arcade over this page. In <strong>Gear → Launcher</strong>, pick the corner that feels right.</p>
+    <p><a href="index.html">Open the standalone cabinet</a></p>
+  </main>
+</body>
+</html>

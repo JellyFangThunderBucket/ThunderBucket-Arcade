@@ -42,10 +42,6 @@
 			isa = "PBXBuildFile";
 			fileRef = A7CA0000000000000000000A /* Popup JS */;
 		};
-		A7CA0000000000000000001C /* Build extension Drawer JS */ = {
-			isa = "PBXBuildFile";
-			fileRef = A7CA0000000000000000000B /* Drawer JS */;
-		};
 		A7CA0000000000000000001D /* Build extension Icons */ = {
 			isa = "PBXBuildFile";
 			fileRef = A7CA0000000000000000000C /* Icons */;
@@ -151,12 +147,6 @@
 			path = "popup.js";
 			sourceTree = "<group>";
 		};
-		A7CA0000000000000000000B /* Drawer JS */ = {
-			isa = "PBXFileReference";
-			lastKnownFileType = "sourcecode.javascript";
-			path = "drawer.js";
-			sourceTree = "<group>";
-		};
 		A7CA0000000000000000000C /* Icons */ = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "folder";
@@ -216,7 +206,6 @@
 				A7CA00000000000000000008 /* Popup HTML */,
 				A7CA00000000000000000009 /* Popup CSS */,
 				A7CA0000000000000000000A /* Popup JS */,
-				A7CA0000000000000000000B /* Drawer JS */,
 				A7CA0000000000000000000C /* Icons */,
 			);
 			sourceTree = "<group>";
@@ -336,7 +325,7 @@
 				A7CA00000000000000000019 /* Build extension Popup HTML */,
 				A7CA0000000000000000001A /* Build extension Popup CSS */,
 				A7CA0000000000000000001B /* Build extension Popup JS */,
-				A7CA0000000000000000001C /* Build extension Drawer JS */,
+
 				A7CA0000000000000000001D /* Build extension Icons */,
 				A7CA0000000000000000001E /* Build extension Cabinet */,
 			);

@@ -13,7 +13,7 @@
     importPayload,
     loadSave,
     readQuarantine,
-    writeSave,
+    updateSave,
   } = Arcade;
   const { ART, SWATCH } = Arcade;
   const TABS = [
@@ -36,8 +36,7 @@
       (globalThis.chrome?.runtime?.id ? globalThis.chrome : null);
     if (extension?.storage?.local)
       await Arcade.useExtensionStorage(extension.storage.local);
-    const embedded =
-      extension && window.parent !== window && location.search === "?drawer";
+    const embedded = window.parent !== window && location.search === "?drawer";
     const loaded = loadSave();
     let save = applyAchievements(loaded.save).save;
     let persist = loaded.persist;
@@ -47,10 +46,10 @@
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduced = motion.matches;
     let stack = [{ name: "power" }];
-    let shell = embedded ? "drawer" : "cabinet";
+    let drawerOpen = false;
     let fx = "screen";
     let coinsOpen = false;
-    let coinTick = 0;
+    let hopper = { tick: 0, count: 0, drop: 0 };
     let toast = null;
     let confirmReset = false;
     let lightning = false;
@@ -59,43 +58,274 @@
     let bootDone = false;
     let cursor = 0;
     let stamped = false;
-    let bootTimer, flashTimer, toastTimer, buzzTimer, shutdownTimer;
-    let pendingCoin, minimizeTimer;
+    let bootTimer, flashTimer, toastTimer, buzzTimer, pendingCoin;
     let queued = false;
-    let lastShellState;
+    let lastDrawerLayout;
+    let focusTarget,
+      activeRun = null,
+      loadToken = 0,
+      pendingWrites = 0;
+    const gameScripts = new Map();
+    const settings = {
+      "bucket-panic": {
+        actionLabel: "BANK",
+        hint: "Drag to catch gold bolts and stars. Avoid red shards. BANK at 8 charges.",
+      },
+      "thunder-squadron": {
+        actionLabel: "FOCUS",
+        hint: "Drag to steer. Auto-fire; FOCUS toggles your formation.",
+      },
+      brickfang: {
+        actionLabel: "SERVE / SNAP",
+        hint: "Drag the paddle. Tap SERVE to launch or SNAP to redirect upward.",
+      },
+      "jelly-escape": {
+        controls: "maze",
+        hint: "Swipe or use arrows. Collect three keys, then find the open door.",
+      },
+      "timber-trouble": {
+        actionLabel: "HOP",
+        hint: "Drag to steer. HOP over logs; dodge rocks and collect acorns.",
+      },
+    };
+    function installGame(id) {
+      if (inspectCartridge(id).ok) return Promise.resolve();
+      if (!Object.hasOwn(settings, id))
+        return Promise.reject(new Error("Unknown cartridge"));
+      if (!gameScripts.has(id)) {
+        const promise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "games/" + id + ".js";
+          script.onload = () => {
+            if (inspectCartridge(id).ok) resolve();
+            else {
+              script.remove();
+              reject(new Error("Cartridge did not register"));
+            }
+          };
+          script.onerror = () => {
+            script.remove();
+            reject(new Error("Cartridge did not load"));
+          };
+          document.head.append(script);
+        }).catch((error) => {
+          gameScripts.delete(id);
+          throw error;
+        });
+        gameScripts.set(id, promise);
+      }
+      return gameScripts.get(id);
+    }
+    async function beginGame(id) {
+      if (activeRun) return;
+      const game = cartridgeById(id);
+      if (!game?.installed) return;
+      audio.unlock();
+      const token = ++loadToken;
+      setCoinsOpen(false);
+      setToast(null);
+      setFx("cart");
+      setStack([{ name: "loading", game: id }]);
+      audio.play("cartridge");
+      buzz("selection");
+      try {
+        await installGame(id);
+        // Give the short cartridge insertion ritual a chance to be seen; no fake progress.
+        if (save.animations && !reduced)
+          await new Promise((r) => setTimeout(r, 380));
+        if (
+          token !== loadToken ||
+          stack.at(-1).name !== "loading" ||
+          (embedded && !drawerOpen)
+        )
+          return;
+        if (document.hidden) {
+          setStack([{ name: "gallery" }]);
+          return;
+        }
+        readLatest();
+        const run = { id, best: save.scores[id]?.best || 0, session: null };
+        const result = Arcade.loadCartridge(id, {
+          ...settings[id],
+          cartridgeId: id,
+          title: game.title,
+          best: run.best,
+          reducedMotion: reduced || !save.animations,
+          audio,
+          feedback: (kind) => buzz(kind),
+          scoring: {
+            checkpoint(score) {
+              if (
+                activeRun !== run ||
+                !Number.isFinite(score) ||
+                score <= (save.scores[id]?.best ?? 0)
+              )
+                return;
+              setSave(
+                (s) => {
+                  const board = s.scores[id] ?? {
+                    best: 0,
+                    top: [],
+                    recent: [],
+                    played: 0,
+                  };
+                  if (score <= board.best) return s;
+                  return {
+                    ...s,
+                    scores: { ...s.scores, [id]: { ...board, best: score } },
+                  };
+                },
+                { paint: false },
+              );
+            },
+            award(achievement) {
+              if (activeRun !== run || save.achievements[achievement]) return;
+              const stamp = game.achievements.find(
+                (item) => item.id === achievement,
+              );
+              if (!stamp) return;
+              const at = Date.now();
+              setSave((s) =>
+                s.achievements[achievement]
+                  ? s
+                  : {
+                      ...s,
+                      achievements: { ...s.achievements, [achievement]: at },
+                    },
+              );
+              audio.play("achievement");
+              buzz("achievement");
+              setToast({ title: stamp.title, detail: stamp.detail });
+            },
+          },
+          finish: (score) => {
+            if (activeRun === run) finishRun(score);
+          },
+        });
+        if (!result.ok) throw new Error(result.reason);
+        run.session = result.session;
+        activeRun = run;
+        setFx("screen");
+        setStack([{ name: "playing", game: id }]);
+        queueMicrotask(() => {
+          if (activeRun !== run) return;
+          try {
+            run.session.mount(root.querySelector("[data-game-host]"));
+            run.session.start();
+          } catch {
+            cancelGame("Cartridge could not start.", id);
+            return;
+          }
+          const bypass = save.bypassCoins;
+          commit(
+            (s) =>
+              Arcade.markPlayed(
+                {
+                  ...s,
+                  credits: bypass ? s.credits : Math.max(0, s.credits - 1),
+                  coinsDispensed:
+                    s.coinsDispensed + (!bypass && s.credits === 0 ? 1 : 0),
+                },
+                id,
+              ),
+            false,
+          );
+          if (!bypass) {
+            audio.play("coin");
+            buzz("coin");
+          }
+          audio.play("loaded");
+        });
+      } catch (error) {
+        if (token !== loadToken) return;
+        cancelGame("Cartridge failed to load.", id);
+      }
+    }
+    function cancelGame(message, id) {
+      ++loadToken;
+      activeRun = null;
+      releaseActive();
+      audio.stop();
+      setStack([{ name: "gallery" }, { name: "info", game: id }]);
+      setToast({ title: "Cartridge stopped", detail: message });
+    }
+
+    function finishRun(score, { announce = true } = {}) {
+      const run = activeRun;
+      if (!run) return;
+      activeRun = null;
+      releaseActive();
+      audio.stop();
+      score = Number.isFinite(score)
+        ? Math.max(0, Math.min(99_999_999, Math.round(score)))
+        : 0;
+      const initials = save.initials;
+      const at = Date.now();
+      setSave((s) => Arcade.submitScore(s, run.id, score, initials, at).save);
+      const record = score > run.best && score > 0;
+      setStack([{ name: "result", game: run.id, score, record }]);
+      setFx("over");
+      if (announce) {
+        audio.play(record ? "record" : "gameover");
+        if (record) {
+          buzz("record");
+          if (save.animations && !reduced) setLightning(true);
+        }
+      }
+    }
+
+    function leaveGame() {
+      ++loadToken;
+      if (activeRun) finishRun(activeRun.session.score, { announce: false });
+      else if (stack.at(-1).name === "loading") setStack([{ name: "gallery" }]);
+    }
     function redraw() {
       if (queued) return;
       queued = true;
       queueMicrotask(() => {
         queued = false;
         patch(root, render());
+        if (focusTarget) {
+          root.querySelector(focusTarget)?.focus({ preventScroll: true });
+          focusTarget = null;
+        }
         if (embedded) {
-          const state = {
-            type: "thunderbucket:layout",
-            shell,
-            ...save.launcher,
-          };
-          const signature = JSON.stringify(state);
-          if (lastShellState !== signature) {
-            lastShellState = signature;
-            parent.postMessage(state, "*");
+          const hand = save.launcher.hand;
+          const layout = `${hand}:${drawerOpen}`;
+          if (lastDrawerLayout !== layout) {
+            lastDrawerLayout = layout;
+            parent.postMessage(
+              { type: "thunderbucket:layout", open: drawerOpen, hand },
+              "*",
+            );
           }
         }
       });
     }
-    function setSave(next) {
-      save = typeof next === "function" ? next(save) : next;
+    function adoptSave(next) {
+      save = next;
       audio.setPrefs(save.audio);
+    }
+    function setSave(edit, { paint = true, replace = false, preview } = {}) {
+      adoptSave(preview ?? edit(save));
       if (persist) {
-        void writeSave(save).then((saved) => {
-          if (!saved) {
+        pendingWrites++;
+        void updateSave(edit, { replace }).then((saved) => {
+          pendingWrites--;
+          if (pendingWrites) return;
+          if (saved.save) {
+            adoptSave(saved.save);
+            if (paint) redraw();
+          } else {
+            if (saved.readOnly) persist = false;
             notice =
+              saved.notice ??
               "Storage is unavailable. Export a backup to keep these changes.";
             redraw();
           }
         });
       }
-      redraw();
+      if (paint) redraw();
     }
     function setStack(next) {
       stack = typeof next === "function" ? next(stack) : next;
@@ -103,17 +333,13 @@
       if (stack.at(-1).name === "boot") {
         bootTimer = setTimeout(
           finishBoot,
-          save.animations && !reduced ? 1500 : 240,
+          save.animations && !reduced ? 1700 : 240,
         );
       }
       if (stack.at(-1).name !== "record") {
         cursor = 0;
         stamped = false;
       }
-      redraw();
-    }
-    function setShell(value) {
-      shell = value;
       redraw();
     }
     function setFx(value) {
@@ -124,8 +350,12 @@
       coinsOpen = value;
       redraw();
     }
-    function setCoinTick(next) {
-      coinTick = next(coinTick);
+    function settleCoins(count) {
+      hopper = {
+        tick: hopper.tick + 1,
+        count: Math.min(15, hopper.count + count),
+        drop: count,
+      };
       redraw();
     }
     function setConfirmReset(value) {
@@ -152,12 +382,8 @@
     }
     function park() {
       clearTimeout(pendingCoin);
-      clearTimeout(minimizeTimer);
-      try {
-        releaseActive();
-      } finally {
-        audio.suspend();
-      }
+      activeRun?.session.pause();
+      audio.suspend();
     }
     motion.addEventListener("change", () => {
       reduced = motion.matches;
@@ -168,19 +394,56 @@
       fullscreen = Boolean(document.fullscreenElement);
       redraw();
     });
+    function readLatest() {
+      if (pendingWrites) return;
+      const latest = loadSave();
+      if (latest.unavailable) {
+        notice = latest.notice;
+        redraw();
+        return;
+      }
+      if (latest.persist) {
+        adoptSave(latest.save);
+        persist = true;
+      } else {
+        persist = false;
+      }
+      notice = latest.notice ?? null;
+      quarantine = readQuarantine();
+      redraw();
+    }
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) park();
+      if (document.hidden) {
+        if (stack.at(-1).name === "loading") leaveGame();
+        park();
+      } else readLatest();
     });
-    window.addEventListener("pagehide", park);
+    window.addEventListener("storage", (event) => {
+      if (
+        event.key === Arcade.STORAGE_KEY ||
+        event.key === Arcade.QUARANTINE_KEY ||
+        event.key === null
+      )
+        readLatest();
+    });
+    window.addEventListener("thunderbucket:save-changed", readLatest);
+    window.addEventListener("pagehide", () => {
+      leaveGame();
+      park();
+    });
     window.addEventListener("thunderbucket:park", park);
     if (embedded) {
       window.addEventListener("message", (event) => {
         if (
-          event.source === parent &&
-          event.data?.type === "thunderbucket:open" &&
-          shell === "launcher"
-        ) {
-          setShell("drawer");
+          event.source !== parent ||
+          event.data?.type !== "thunderbucket:toggle"
+        )
+          return;
+        if (event.data.open === true) {
+          drawerOpen = true;
+          redraw();
+        } else if (event.data.open === false) {
+          closeDrawer();
         }
       });
     }
@@ -188,35 +451,30 @@
       if (event.key !== "Escape") return;
       if (confirmReset) setConfirmReset(false);
       else if (coinsOpen) setCoinsOpen(false);
+      else if (activeRun) activeRun.session.pause();
+      else if (embedded) closeDrawer();
     });
-    setSave(save);
+    audio.setPrefs(save.audio);
+    redraw();
     function commit(recipe, announce = true) {
-      setSave((prev) => {
-        const { save: next, unlocked } = applyAchievements(recipe(prev));
-        if (
-          announce &&
-          unlocked.length &&
-          stack.at(-1).name !== "boot" &&
-          stack.at(-1).name !== "power"
-        ) {
-          const first = unlocked[0];
-          if (first) {
-            queueMicrotask(() => {
-              audio.play("achievement");
-              pulse("achievement", next.haptics);
-              setBuzzing(true);
-              setToast({
-                title:
-                  unlocked.length > 1
-                    ? `${first.title} +${unlocked.length - 1}`
-                    : first.title,
-                detail: first.detail,
-              });
-            });
-          }
-        }
-        return next;
-      });
+      const at = Date.now();
+      const { save: next, unlocked } = applyAchievements(recipe(save), at);
+      setSave((s) => applyAchievements(recipe(s), at).save, { preview: next });
+      const [first] = unlocked;
+      if (announce && first && !["boot", "power"].includes(stack.at(-1).name)) {
+        queueMicrotask(() => {
+          audio.play("achievement");
+          pulse("achievement", next.haptics);
+          setBuzzing(true);
+          setToast({
+            title:
+              unlocked.length > 1
+                ? `${first.title} +${unlocked.length - 1}`
+                : first.title,
+            detail: first.detail,
+          });
+        });
+      }
     }
     function finishBoot() {
       if (bootDone) return;
@@ -226,6 +484,7 @@
       audio.play("zap");
       pulse("confirm", current.haptics);
       const landOnGallery = current.seenMessage;
+      focusTarget = landOnGallery ? ".tb-cart" : ".tb-note-continue";
       setStack([landOnGallery ? { name: "gallery" } : { name: "note" }]);
       setFx("menu");
       commit((s) => {
@@ -239,6 +498,7 @@
       audio.play("startup");
       pulse("confirm", save.haptics);
       setFx("screen");
+      focusTarget = ".tb-boot-skip";
       setStack([{ name: "boot" }]);
     }
     function skipBoot() {
@@ -250,6 +510,7 @@
       setBuzzing(true);
     }
     function tab(name) {
+      leaveGame();
       audio.play("nav");
       buzz("selection");
       setCoinsOpen(false);
@@ -270,8 +531,10 @@
       setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
     }
     function openCoins() {
+      activeRun?.session.pause();
       audio.play("press");
       buzz("selection");
+      hopper = { tick: 0, count: 0, drop: 0 };
       setCoinsOpen(true);
       commit((s) => visit(s, "coins"), false);
     }
@@ -279,13 +542,14 @@
       audio.unlock();
       audio.play("coin");
       buzz("coin");
-      setCoinTick((n) => n + 1);
+      const full = save.credits === 999;
+      settleCoins(full ? 0 : 1);
       commit((s) => ({
         ...s,
         credits: Math.min(999, s.credits + (s.credits >= 999 ? 0 : 1)),
         coinsInserted: s.coinsInserted + 1,
       }));
-      if (save.credits >= 999) {
+      if (full) {
         setToast({
           title: "Hopper full",
           detail: "The counter stops at 999. The door does not.",
@@ -298,46 +562,22 @@
       clearTimeout(pendingCoin);
       pendingCoin = setTimeout(() => audio.play("coin"), 120);
       buzz("coin");
-      setCoinTick((n) => n + 1);
+      settleCoins(Math.min(5, 999 - save.credits));
       commit((s) => ({
         ...s,
         credits: Math.min(999, s.credits + 5),
         coinsDispensed: s.coinsDispensed + 1,
       }));
     }
-    function minimize() {
+    function closeDrawer() {
+      if (!drawerOpen) return;
+      drawerOpen = false;
+      leaveGame();
       park();
-      audio.play("nav");
-      minimizeTimer = setTimeout(() => audio.suspend(), 85);
-      buzz("selection");
+      if (stack.at(-1).name === "boot") setStack([{ name: "power" }]);
       setCoinsOpen(false);
-      setShell("launcher");
-    }
-    function closeCabinet() {
-      clearTimeout(shutdownTimer);
-      clearTimeout(pendingCoin);
-      audio.unlock();
-      audio.play("shutdown");
-      buzz("warning");
-      setFx("shut");
-      releaseActive();
-      shutdownTimer = setTimeout(
-        () => {
-          park();
-          setCoinsOpen(false);
-          setShell("launcher");
-          setFx("screen");
-        },
-        save.animations && !reduced ? 420 : 0,
-      );
-    }
-    function openLauncher() {
-      clearTimeout(shutdownTimer);
-      clearTimeout(minimizeTimer);
-      audio.unlock();
-      audio.play("nav");
-      buzz("confirm");
-      setShell("drawer");
+      setConfirmReset(false);
+      setToast(null);
     }
     async function toggleFullscreen() {
       audio.play("press");
@@ -362,7 +602,10 @@
       }
     }
     function preview(game, name) {
-      if (name === "missing" && inspectCartridge(game).ok) return;
+      if (name === "missing") {
+        if (inspectCartridge(game).ok) return;
+        focusTarget = ".tb-slot-result h1";
+      }
       if (name === "over") audio.play("gameover");
       else if (name === "record") {
         audio.play("record");
@@ -380,11 +623,6 @@
       setStack((st) => [...st, { name, game }]);
       commit((s) => ({ ...s, specimens: s.specimens + 1 }));
     }
-    function resizeDrawer(value) {
-      const drawer = Math.max(0.55, Math.min(0.96, value));
-      setSave({ ...save, launcher: { ...save.launcher, drawer } });
-    }
-
     function downloadBackup(text, filename) {
       const bridge = window.webkit?.messageHandlers?.cabinetExport;
       if (bridge) {
@@ -396,7 +634,10 @@
       const link = document.createElement("a");
       link.href = url;
       link.download = filename;
+      link.hidden = true;
+      document.body.append(link);
       link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
     function exportBackup() {
@@ -426,7 +667,9 @@
       }
       notice = null;
       persist = true;
-      setSave(applyAchievements(result.save).save);
+      leaveGame();
+      const restored = applyAchievements(result.save).save;
+      setSave(() => restored, { replace: true });
       audio.play("loaded");
       setToast({
         title: "Cabinet restored",
@@ -439,111 +682,62 @@
     }
     function render() {
       const screen = stack.at(-1);
-      const chrome = !["power", "boot", "note"].includes(screen.name);
+      const chrome = !["power", "boot", "note", "playing", "loading"].includes(
+        screen.name,
+      );
       const still = !save.animations || reduced;
-      const showNav = chrome && shell !== "launcher";
       return element(
         "div",
         {
           className: "tb-app",
-          "data-shell": shell,
           "data-embedded": embedded ? "true" : null,
         },
-        !embedded && shell !== "cabinet" ? element(HostPage, null) : null,
-        shell === "launcher"
-          ? element(
-              "button",
-              {
-                type: "button",
-                className: `tb-launch ${save.launcher.hand} ${save.launcher.floating ? "float" : "tab"}`,
-                onClick: openLauncher,
-                "aria-label": "Open ThunderBucket Arcade",
-              },
-              element(Pixel, {
-                id: "bucket",
-                scale: 2,
-                label: "ThunderBucket",
-              }),
-            )
-          : element(
-              "section",
-              {
-                className: `tb ${still ? "tb-still" : ""} ${buzzing ? "tb-buzz" : ""} ${shell === "drawer" ? "tb-drawer" : ""}`,
-                "data-theme": save.theme,
-                "data-hand": save.launcher.hand,
-                style:
-                  shell === "drawer" && !embedded
-                    ? { height: `${Math.round(save.launcher.drawer * 100)}dvh` }
-                    : undefined,
-                "aria-label": "ThunderBucket Arcade",
-              },
-              element("div", {
-                className: `tb-lightning ${lightning ? "on" : ""}`,
-              }),
-              shell === "drawer"
-                ? element(
-                    "div",
-                    {
-                      className: "tb-handle",
-                      role: "separator",
-                      "aria-orientation": "horizontal",
-                      "aria-label": "Resize cabinet",
-                      tabindex: 0,
-                      "aria-valuemin": 55,
-                      "aria-valuemax": 96,
-                      "aria-valuenow": Math.round(save.launcher.drawer * 100),
-                      onKeyDown: (event) => {
-                        if (!["ArrowUp", "ArrowDown"].includes(event.key))
-                          return;
-                        event.preventDefault();
-                        resizeDrawer(
-                          save.launcher.drawer +
-                            (event.key === "ArrowUp" ? 0.05 : -0.05),
-                        );
-                      },
-                      onPointerDown: (event) => {
-                        const handle = event.currentTarget;
-                        const startY = embedded ? event.screenY : event.clientY;
-                        const start = save.launcher.drawer;
-                        const height = embedded
-                          ? handle.closest(".tb").clientHeight / start
-                          : window.innerHeight;
-                        handle.setPointerCapture(event.pointerId);
-                        const move = (ev) => {
-                          const y = embedded ? ev.screenY : ev.clientY;
-                          resizeDrawer(
-                            start + (startY - y) / Math.max(1, height),
-                          );
-                        };
-                        handle.addEventListener("pointermove", move);
-                        handle.addEventListener(
-                          "lostpointercapture",
-                          () => handle.removeEventListener("pointermove", move),
-                          { once: true },
-                        );
-                      },
-                    },
-                    element("i", null),
-                  )
-                : null,
-              toast
-                ? element(
-                    "div",
-                    { className: "tb-toast", role: "status" },
-                    element(Pixel, { id: "fang", scale: 1, label: "" }),
-                    element(
-                      "div",
-                      null,
-                      element("strong", null, toast.title),
-                      element("span", null, toast.detail),
-                    ),
-                  )
-                : null,
-              chrome
-                ? element(
-                    fragment,
-                    null,
-                    element(
+        element(
+          "section",
+          {
+            className: `tb ${still ? "tb-still" : ""} ${buzzing ? "tb-buzz" : ""}`,
+            "data-theme": save.theme,
+            "aria-label": "ThunderBucket Arcade",
+          },
+          element("div", {
+            className: `tb-lightning ${lightning ? "on" : ""}`,
+          }),
+          embedded
+            ? element(
+                "header",
+                { className: "tb-drawer-bar" },
+                element("strong", null, "ThunderBucket Arcade"),
+                element(
+                  "button",
+                  {
+                    type: "button",
+                    className: "tb-iconbtn",
+                    "aria-label": "Close drawer",
+                    onClick: closeDrawer,
+                  },
+                  "×",
+                ),
+              )
+            : null,
+          toast
+            ? element(
+                "div",
+                { className: "tb-toast", role: "status" },
+                element(Pixel, { id: "fang", scale: 1, label: "" }),
+                element(
+                  "div",
+                  null,
+                  element("strong", null, toast.title),
+                  element("span", null, toast.detail),
+                ),
+              )
+            : null,
+          chrome
+            ? element(
+                fragment,
+                null,
+                !embedded
+                  ? element(
                       "header",
                       { className: "tb-top" },
                       element(
@@ -574,44 +768,123 @@
                           },
                           fullscreen ? "FIT" : "FULL",
                         ),
-                        element(
-                          "button",
-                          {
-                            type: "button",
-                            className: "tb-iconbtn",
-                            onClick: minimize,
-                            "aria-label": "Minimize arcade",
-                          },
-                          "MIN",
-                        ),
-                        element(
-                          "button",
-                          {
-                            type: "button",
-                            className: "tb-iconbtn",
-                            onClick: closeCabinet,
-                            "aria-label": "Close arcade",
-                          },
-                          "X",
-                        ),
                       ),
+                    )
+                  : null,
+                element(
+                  "div",
+                  { className: "tb-creditbar" },
+                  element(
+                    "button",
+                    {
+                      type: "button",
+                      className: "tb-credits",
+                      onClick: openCoins,
+                    },
+                    element("span", null, "CREDITS"),
+                    element("b", null, pad(save.credits)),
+                  ),
+                  save.bypassCoins
+                    ? element("span", { className: "tb-chip" }, "BYPASS")
+                    : null,
+                  element(
+                    "button",
+                    {
+                      type: "button",
+                      className: "tb-iconbtn",
+                      "aria-label": save.audio.muted ? "Unmute" : "Mute",
+                      onClick: () => {
+                        audio.play("press");
+                        commit((s) => ({
+                          ...s,
+                          mutedOnce: true,
+                          audio: { ...s.audio, muted: !s.audio.muted },
+                        }));
+                      },
+                    },
+                    save.audio.muted ? "OFF" : "SND",
+                  ),
+                ),
+              )
+            : null,
+          element(
+            "div",
+            { className: "tb-bezel", "data-screen": screen.name },
+            element(
+              "div",
+              {
+                key: `${screen.name}-${"game" in screen ? screen.game : ""}-${stack.length}`,
+                className: `tb-scroll fx-${fx}`,
+              },
+              screen.name === "power"
+                ? element(PowerScreen, { onPower: powerOn })
+                : null,
+              screen.name === "boot"
+                ? element(BootScreen, { onSkip: skipBoot })
+                : null,
+              screen.name === "note"
+                ? element(NoteScreen, {
+                    onThanks: () => {
+                      audio.play("loaded");
+                      buzz("confirm");
+                      commit((s) =>
+                        visit({ ...s, seenMessage: true }, "gallery"),
+                      );
+                      setStack([{ name: "gallery" }]);
+                      setFx("menu");
+                    },
+                  })
+                : null,
+              screen.name === "gallery"
+                ? element(GalleryScreen, { onOpen: openGame, save })
+                : null,
+              screen.name === "info"
+                ? element(InfoScreen, {
+                    game: cartridgeById(screen.game),
+                    bypass: save.bypassCoins,
+                    onBack: back,
+                    onPreview: (name) => preview(screen.game, name),
+                    onPlay: () => void beginGame(screen.game),
+                    save,
+                  })
+                : null,
+              screen.name === "loading"
+                ? element(
+                    "div",
+                    { className: "tb-hero" },
+                    element(Pixel, {
+                      id: cartridgeById(screen.game).artwork,
+                      scale: 3,
+                      label: "",
+                    }),
+                    element("h1", null, "INSERTING CARTRIDGE"),
+                    element(
+                      "p",
+                      { className: "tb-note" },
+                      cartridgeById(screen.game).title,
                     ),
                     element(
-                      "div",
-                      { className: "tb-creditbar" },
-                      element(
-                        "button",
-                        {
-                          type: "button",
-                          className: "tb-credits",
-                          onClick: openCoins,
+                      "button",
+                      {
+                        type: "button",
+                        className: "ghost",
+                        onClick: () => {
+                          ++loadToken;
+                          tab("gallery");
                         },
-                        element("span", null, "CREDITS"),
-                        element("b", null, pad(save.credits)),
-                      ),
-                      save.bypassCoins
-                        ? element("span", { className: "tb-chip" }, "BYPASS")
-                        : null,
+                      },
+                      "Cancel",
+                    ),
+                  )
+                : null,
+              screen.name === "playing"
+                ? element(
+                    "div",
+                    { className: "tb-game-live" },
+                    element(
+                      "div",
+                      { className: "tb-game-heading" },
+                      element("strong", null, cartridgeById(screen.game).title),
                       element(
                         "button",
                         {
@@ -619,338 +892,350 @@
                           className: "tb-iconbtn",
                           "aria-label": save.audio.muted ? "Unmute" : "Mute",
                           onClick: () => {
-                            audio.play("press");
-                            commit((s) => ({
-                              ...s,
-                              mutedOnce: true,
-                              audio: { ...s.audio, muted: !s.audio.muted },
-                            }));
+                            commit(
+                              (s) => ({
+                                ...s,
+                                mutedOnce: true,
+                                audio: { ...s.audio, muted: !s.audio.muted },
+                              }),
+                              false,
+                            );
                           },
                         },
                         save.audio.muted ? "OFF" : "SND",
                       ),
                     ),
+                    element("div", {
+                      "data-game-host": "",
+                      className: "tb-game-host",
+                    }),
                   )
                 : null,
-              element(
+              screen.name === "result"
+                ? element(ResultScreen, {
+                    game: cartridgeById(screen.game),
+                    screen,
+                    best: save.scores[screen.game]?.best ?? screen.score,
+                    saveNotice:
+                      notice ||
+                      (!persist
+                        ? "Storage is read-only. Export a backup."
+                        : null),
+                    onPlay: () => void beginGame(screen.game),
+                    onMenu: () => tab("gallery"),
+                  })
+                : null,
+              screen.name === "scores"
+                ? element(ScoresScreen, {
+                    save: save,
+                    onOpen: (game) => {
+                      audio.play("nav");
+                      setFx("screen");
+                      setStack((st) => [...st, { name: "score", game }]);
+                    },
+                  })
+                : null,
+              screen.name === "score"
+                ? element(ScoreDetail, {
+                    game: cartridgeById(screen.game),
+                    save: save,
+                    onBack: back,
+                  })
+                : null,
+              screen.name === "fangs"
+                ? element(FangsScreen, { save: save })
+                : null,
+              screen.name === "settings"
+                ? element(SettingsScreen, {
+                    save: save,
+                    notice: notice,
+                    hapticText: hapticText,
+                    quarantine: !!quarantine,
+                    onTheme: (id) => {
+                      audio.play("press");
+                      buzz("selection");
+                      commit((s) => ({
+                        ...s,
+                        theme: id,
+                        themeChanges:
+                          id === s.theme ? s.themeChanges : s.themeChanges + 1,
+                      }));
+                    },
+                    onAudio: (patch) =>
+                      commit(
+                        (s) => ({
+                          ...s,
+                          mutedOnce: s.mutedOnce || patch.muted === true,
+                          audio: { ...s.audio, ...patch },
+                        }),
+                        false,
+                      ),
+                    onHaptics: (haptics) => {
+                      commit((s) => ({ ...s, haptics }), false);
+                      if (haptics) buzz("confirm");
+                    },
+                    onAnimations: (animations) =>
+                      commit((s) => ({ ...s, animations }), false),
+                    onHand: (hand) => {
+                      audio.play("press");
+                      commit((s) => ({
+                        ...s,
+                        hand,
+                        launcher: { ...s.launcher, hand },
+                      }));
+                    },
+                    onBypass: (bypassCoins) =>
+                      commit((s) => ({ ...s, bypassCoins }), false),
+                    onPlay: (name) => {
+                      audio.unlock();
+                      audio.play(name);
+                    },
+                    onPattern: (kind) => buzz(kind),
+                    onExport: exportBackup,
+                    onImport: () => root.querySelector(".tb-file")?.click(),
+                    onQuarantine: downloadQuarantine,
+                    onReset: () => setConfirmReset(true),
+                  })
+                : null,
+              screen.name === "pause"
+                ? element(PauseScreen, {
+                    game: cartridgeById(screen.game),
+                    master: save.audio.master,
+                    onMaster: (master) =>
+                      commit(
+                        (s) => ({ ...s, audio: { ...s.audio, master } }),
+                        false,
+                      ),
+                    onBack: back,
+                    onQuit: () => tab("gallery"),
+                  })
+                : null,
+              screen.name === "over"
+                ? element(OverScreen, {
+                    game: cartridgeById(screen.game),
+                    onBack: back,
+                    onMenu: () => tab("gallery"),
+                  })
+                : null,
+              screen.name === "record"
+                ? element(RecordScreen, {
+                    game: cartridgeById(screen.game),
+                    initials: save.initials,
+                    haptics: save.haptics,
+                    cursor: cursor,
+                    stamped: stamped,
+                    setCursor: (next) => {
+                      cursor = typeof next === "function" ? next(cursor) : next;
+                      redraw();
+                    },
+                    setStamped: () => {
+                      stamped = true;
+                      redraw();
+                    },
+                    onInitials: (initials) =>
+                      commit((s) => ({ ...s, initials }), false),
+                    onBack: back,
+                  })
+                : null,
+              screen.name === "missing"
+                ? element(MissingScreen, {
+                    game: cartridgeById(screen.game),
+                    onBack: back,
+                  })
+                : null,
+            ),
+            coinsOpen
+              ? element(CoinSheet, {
+                  credits: save.credits,
+                  bypass: save.bypassCoins,
+                  hopper,
+                  onInsert: insertCoin,
+                  onDispense: dispense,
+                  onBypass: (bypassCoins) =>
+                    commit((s) => ({ ...s, bypassCoins }), false),
+                  onClose: () => {
+                    audio.play("nav");
+                    setCoinsOpen(false);
+                  },
+                })
+              : null,
+          ),
+          chrome
+            ? element(
+                "nav",
+                { className: "tb-nav", "aria-label": "Cabinet" },
+                TABS.map((item) =>
+                  element(
+                    "button",
+                    {
+                      key: item.id,
+                      type: "button",
+                      "aria-current":
+                        screen.name === item.id ? "page" : undefined,
+                      onClick: () => tab(item.id),
+                    },
+                    item.label,
+                  ),
+                ),
+              )
+            : null,
+          confirmReset
+            ? element(
                 "div",
-                { className: "tb-bezel" },
+                {
+                  className: "tb-dialog",
+                  role: "alertdialog",
+                  "aria-labelledby": "wipe-title",
+                },
                 element(
                   "div",
-                  {
-                    key: `${screen.name}-${"game" in screen ? screen.game : ""}-${stack.length}`,
-                    className: `tb-scroll fx-${fx}`,
-                  },
-                  screen.name === "power"
-                    ? element(PowerScreen, { onPower: powerOn })
-                    : null,
-                  screen.name === "boot"
-                    ? element(BootScreen, { onSkip: skipBoot })
-                    : null,
-                  screen.name === "note"
-                    ? element(NoteScreen, {
-                        onThanks: () => {
-                          audio.play("loaded");
-                          buzz("confirm");
-                          commit((s) =>
-                            visit({ ...s, seenMessage: true }, "gallery"),
-                          );
-                          setStack([{ name: "gallery" }]);
-                          setFx("menu");
-                        },
-                      })
-                    : null,
-                  screen.name === "gallery"
-                    ? element(GalleryScreen, { onOpen: openGame })
-                    : null,
-                  screen.name === "info"
-                    ? element(InfoScreen, {
-                        game: cartridgeById(screen.game),
-                        bypass: save.bypassCoins,
-                        onBack: back,
-                        onPreview: (name) => preview(screen.game, name),
-                      })
-                    : null,
-                  screen.name === "scores"
-                    ? element(ScoresScreen, {
-                        save: save,
-                        onOpen: (game) => {
-                          audio.play("nav");
-                          setFx("screen");
-                          setStack((st) => [...st, { name: "score", game }]);
-                        },
-                      })
-                    : null,
-                  screen.name === "score"
-                    ? element(ScoreDetail, {
-                        game: cartridgeById(screen.game),
-                        save: save,
-                        onBack: back,
-                      })
-                    : null,
-                  screen.name === "fangs"
-                    ? element(FangsScreen, { save: save })
-                    : null,
-                  screen.name === "settings"
-                    ? element(SettingsScreen, {
-                        save: save,
-                        notice: notice,
-                        hapticText: hapticText,
-                        quarantine: !!quarantine,
-                        onTheme: (id) => {
-                          audio.play("press");
-                          buzz("selection");
-                          commit((s) => ({
-                            ...s,
-                            theme: id,
-                            themeChanges:
-                              id === s.theme
-                                ? s.themeChanges
-                                : s.themeChanges + 1,
-                          }));
-                        },
-                        onAudio: (patch) =>
-                          commit(
-                            (s) => ({ ...s, audio: { ...s.audio, ...patch } }),
-                            false,
-                          ),
-                        onHaptics: (haptics) => {
-                          commit((s) => ({ ...s, haptics }), false);
-                          if (haptics) buzz("confirm");
-                        },
-                        onAnimations: (animations) =>
-                          commit((s) => ({ ...s, animations }), false),
-                        onHand: (hand) => {
-                          audio.play("press");
-                          commit((s) => ({
-                            ...s,
-                            hand,
-                            launcher: { ...s.launcher, hand },
-                          }));
-                        },
-                        onFloating: (floating) =>
-                          commit(
-                            (s) => ({
-                              ...s,
-                              launcher: { ...s.launcher, floating },
-                            }),
-                            false,
-                          ),
-                        onBypass: (bypassCoins) =>
-                          commit((s) => ({ ...s, bypassCoins }), false),
-                        onPlay: (name) => {
-                          audio.unlock();
-                          audio.play(name);
-                        },
-                        onPattern: (kind) => buzz(kind),
-                        onExport: exportBackup,
-                        onImport: () => root.querySelector(".tb-file")?.click(),
-                        onQuarantine: downloadQuarantine,
-                        onReset: () => setConfirmReset(true),
-                        onFill: () => {
-                          audio.play("press");
-                          setShell("cabinet");
-                        },
-                      })
-                    : null,
-                  screen.name === "pause"
-                    ? element(PauseScreen, {
-                        game: cartridgeById(screen.game),
-                        master: save.audio.master,
-                        onMaster: (master) =>
-                          commit(
-                            (s) => ({ ...s, audio: { ...s.audio, master } }),
-                            false,
-                          ),
-                        onBack: back,
-                        onQuit: () => tab("gallery"),
-                      })
-                    : null,
-                  screen.name === "over"
-                    ? element(OverScreen, {
-                        game: cartridgeById(screen.game),
-                        onBack: back,
-                        onMenu: () => tab("gallery"),
-                      })
-                    : null,
-                  screen.name === "record"
-                    ? element(RecordScreen, {
-                        game: cartridgeById(screen.game),
-                        initials: save.initials,
-                        haptics: save.haptics,
-                        cursor: cursor,
-                        stamped: stamped,
-                        setCursor: (next) => {
-                          cursor =
-                            typeof next === "function" ? next(cursor) : next;
-                          redraw();
-                        },
-                        setStamped: () => {
-                          stamped = true;
-                          redraw();
-                        },
-                        onInitials: (initials) =>
-                          commit((s) => ({ ...s, initials }), false),
-                        onBack: back,
-                      })
-                    : null,
-                  screen.name === "missing"
-                    ? element(MissingScreen, {
-                        game: cartridgeById(screen.game),
-                        onBack: back,
-                      })
-                    : null,
-                ),
-                coinsOpen
-                  ? element(CoinSheet, {
-                      credits: save.credits,
-                      bypass: save.bypassCoins,
-                      tick: coinTick,
-                      onInsert: insertCoin,
-                      onDispense: dispense,
-                      onBypass: (bypassCoins) =>
-                        commit((s) => ({ ...s, bypassCoins }), false),
-                      onClose: () => {
-                        audio.play("nav");
-                        setCoinsOpen(false);
-                      },
-                    })
-                  : null,
-              ),
-              showNav
-                ? element(
-                    "nav",
-                    { className: "tb-nav", "aria-label": "Cabinet" },
-                    TABS.map((item) =>
-                      element(
-                        "button",
-                        {
-                          key: item.id,
-                          type: "button",
-                          "aria-current":
-                            screen.name === item.id ? "page" : undefined,
-                          onClick: () => tab(item.id),
-                        },
-                        item.label,
-                      ),
-                    ),
-                  )
-                : null,
-              confirmReset
-                ? element(
+                  { className: "panel" },
+                  element("h2", { id: "wipe-title" }, "Wipe the cabinet?"),
+                  element(
+                    "p",
+                    { className: "tb-copy" },
+                    "Scores, credits, stamps, and settings go back to the first boot. A backup file is not deleted.",
+                  ),
+                  element(
                     "div",
-                    {
-                      className: "tb-dialog",
-                      role: "alertdialog",
-                      "aria-labelledby": "wipe-title",
-                    },
+                    { className: "tb-grid-2" },
                     element(
-                      "div",
-                      { className: "panel" },
-                      element("h2", { id: "wipe-title" }, "Wipe the cabinet?"),
-                      element(
-                        "p",
-                        { className: "tb-copy" },
-                        "Scores, credits, stamps, and settings go back to the first boot. A backup file is not deleted.",
-                      ),
-                      element(
-                        "div",
-                        { className: "tb-grid-2" },
-                        element(
-                          "button",
-                          {
-                            type: "button",
-                            className: "ghost",
-                            onClick: () => setConfirmReset(false),
-                          },
-                          "Cancel",
-                        ),
-                        element(
-                          "button",
-                          {
-                            type: "button",
-                            className: "danger",
-                            onClick: () => {
-                              const next = defaultSave();
-                              notice = null;
-                              persist = true;
-                              setSave(next);
-                              releaseActive();
-                              setConfirmReset(false);
-                              setStack([{ name: "power" }]);
-                              setShell("cabinet");
-                              audio.play("shutdown");
-                            },
-                          },
-                          "Wipe",
-                        ),
-                      ),
+                      "button",
+                      {
+                        type: "button",
+                        className: "ghost",
+                        onClick: () => setConfirmReset(false),
+                      },
+                      "Cancel",
                     ),
-                  )
-                : null,
-              element("input", {
-                className: "tb-file",
-                type: "file",
-                accept: "application/json,.json",
-                "aria-label": "Import backup",
-                onChange: (event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void onImport(file);
-                },
-              }),
-            ),
+                    element(
+                      "button",
+                      {
+                        type: "button",
+                        className: "danger",
+                        onClick: () => {
+                          const next = defaultSave();
+                          notice = null;
+                          persist = true;
+                          setSave(() => next, { replace: true });
+                          releaseActive();
+                          setConfirmReset(false);
+                          setStack([{ name: "power" }]);
+                          audio.play("shutdown");
+                        },
+                      },
+                      "Wipe",
+                    ),
+                  ),
+                ),
+              )
+            : null,
+          element("input", {
+            className: "tb-file",
+            type: "file",
+            accept: "application/json,.json",
+            "aria-label": "Import backup",
+            onChange: (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void onImport(file);
+            },
+          }),
+        ),
       );
     }
   }
+  function ChargeBoard({ charging = false }) {
+    return element(
+      "div",
+      { className: "tb-charge-board", "aria-hidden": "true" },
+      element("img", {
+        src: "art/charge-board.png",
+        width: 216,
+        height: 104,
+        alt: "",
+      }),
+      charging ? element("span", { className: "tb-board-scan" }) : null,
+      element(
+        "span",
+        { className: "tb-board-lamp" },
+        element("i", null),
+        charging ? "LIVE" : "STANDBY",
+      ),
+    );
+  }
+
   function PowerScreen({ onPower }) {
     return element(
       "div",
-      { className: "tb-hero" },
+      { className: "tb-hero tb-power" },
+      element(
+        "header",
+        { className: "tb-marquee" },
+        element("h1", null, "THUNDERBUCKET"),
+        element("p", null, "ARCADE"),
+      ),
+      element(ChargeBoard),
+      element(
+        "button",
+        {
+          type: "button",
+          className: "primary tb-power-switch",
+          onClick: onPower,
+        },
+        element("i", { "aria-hidden": "true" }),
+        "Power on",
+      ),
       element(
         "div",
-        { className: "tb-power-mark" },
-        element(Pixel, {
-          id: "bucket",
-          scale: 4,
-          label: "ThunderBucket emblem",
-        }),
-      ),
-      element("h1", null, "THUNDERBUCKET"),
-      element("p", { className: "tb-lead" }, "ARCADE"),
-      element(
-        "p",
-        { className: "tb-note" },
-        "Phase I cabinet. Five slots. No cartridges yet.",
-      ),
-      element(
-        "div",
-        { className: "tb-actions" },
+        { className: "tb-service-strip" },
+        element(Pixel, { id: "attendant", scale: 2, label: "" }),
         element(
-          "button",
-          { type: "button", className: "primary", onClick: onPower },
-          "Power on",
+          "p",
+          { className: "tb-note" },
+          "JellyFangThunderBucket · EST. 1990",
         ),
       ),
-      element("p", { className: "tb-note" }, "JellyFangThunderBucket"),
     );
   }
+
   function BootScreen({ onSkip }) {
     return element(
-      "button",
-      { type: "button", className: "tb-hero tb-plain", onClick: onSkip },
+      "div",
+      { className: "tb-hero tb-boot" },
+      element(
+        "h1",
+        { className: "tb-charge-title", "aria-label": "Charging" },
+        Array.from("CHARGING", (letter, index) =>
+          element(
+            "span",
+            {
+              key: index,
+              "aria-hidden": "true",
+              style: { animationDelay: `${index * 40}ms` },
+            },
+            letter,
+          ),
+        ),
+      ),
+      element(ChargeBoard, { charging: true }),
       element(
         "div",
-        { className: "tb-charge" },
-        element(Pixel, {
-          id: "bucket",
-          scale: 4,
-          label: "ThunderBucket charging",
-        }),
-        element("i", { "aria-hidden": "true" }),
+        { className: "tb-boot-bank", "aria-hidden": "true" },
+        ["Power", "Hopper", "Slots"].map((label, index) =>
+          element(
+            "span",
+            { key: label, style: { animationDelay: `${index * 340}ms` } },
+            element("i", null),
+            label,
+          ),
+        ),
       ),
-      element("h1", null, "CHARGING"),
-      element("p", { className: "tb-note" }, "Tap to skip"),
+      element(
+        "button",
+        { type: "button", className: "ghost tb-boot-skip", onClick: onSkip },
+        "Skip boot",
+      ),
     );
   }
   function NoteScreen({ onThanks }) {
@@ -967,20 +1252,24 @@
       element(
         "p",
         { className: "tb-note" },
-        "Eight credits are already in the hopper. More are free.",
+        "Just go play games, bro. Take a second. It’s all good. I know that last chapter was tough. But you made it.",
       ),
       element(
         "div",
         { className: "tb-actions" },
         element(
           "button",
-          { type: "button", className: "primary", onClick: onThanks },
+          {
+            type: "button",
+            className: "primary tb-note-continue",
+            onClick: onThanks,
+          },
           "Thanks",
         ),
       ),
     );
   }
-  function GalleryScreen({ onOpen }) {
+  function GalleryScreen({ onOpen, save }) {
     return element(
       "div",
       { className: "tb-stack" },
@@ -989,7 +1278,7 @@
       element(
         "p",
         { className: "tb-copy" },
-        "These boards are cut. The games are not in the cabinet yet.",
+        "Five original games. Free coins. Personal bests.",
       ),
       CARTRIDGES.map((game, index) =>
         element(
@@ -998,6 +1287,7 @@
             key: game.id,
             type: "button",
             className: "tb-cart",
+            "data-cart": game.id,
             onClick: () => onOpen(game.id),
           },
           element(
@@ -1010,13 +1300,18 @@
             { className: "tb-cart-copy" },
             element("span", { className: "tb-kicker" }, "0", index + 1),
             element("strong", null, game.title),
-            element("span", { className: "tb-chip" }, "Awaiting install"),
+            element(
+              "span",
+              { className: "tb-kicker" },
+              "BEST " +
+                String(save.scores[game.id]?.best || 0).padStart(6, "0"),
+            ),
           ),
         ),
       ),
     );
   }
-  function InfoScreen({ game, bypass, onBack, onPreview }) {
+  function InfoScreen({ game, bypass, onBack, onPreview, onPlay, save }) {
     if (!game) return element("p", null, "Missing slot.");
     return element(
       "div",
@@ -1037,19 +1332,26 @@
       ),
       element("h1", null, game.title),
       element("p", { className: "tb-copy" }, game.tagline),
-      element(
-        "span",
-        { className: "tb-chip" },
-        "Awaiting install \u00B7 v",
-        game.version,
-      ),
+      element("span", { className: "tb-chip" }, "Ready \u00B7 v", game.version),
       element("p", { className: "tb-copy" }, game.description),
       element(
         "p",
         { className: "tb-note" },
         bypass
-          ? "Coin door is bypassed. A future run will not ask for a credit."
-          : "A future run will ask for one credit.",
+          ? "Free play. Coin door bypassed."
+          : "One complimentary credit per run. More coins are always free.",
+      ),
+      element(
+        "button",
+        { type: "button", className: "primary tb-start-game", onClick: onPlay },
+        "PLAY · ",
+        bypass ? "FREE PLAY" : "1 COIN",
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        "PERSONAL BEST " +
+          String(save.scores[game.id]?.best || 0).padStart(6, "0"),
       ),
       element("h2", null, "Controls"),
       element(
@@ -1072,48 +1374,22 @@
           element("li", { key: line, className: "tb-copy" }, line),
         ),
       ),
-      element("h2", null, "Sealed stamps"),
+      element("h2", null, "Fang stamps"),
       game.achievements.map((item) =>
         element(
           "div",
           { key: item.id, className: "tb-ach", style: { boxShadow: "none" } },
-          element("span", { className: "tb-chip seal" }, "Sealed"),
+          element(
+            "span",
+            { className: "tb-chip seal" },
+            save.achievements[item.id] ? "Earned" : "Sealed",
+          ),
           element(
             "span",
             { className: "tb-ach-copy" },
             element("strong", null, item.title),
             element("span", { className: "tb-note" }, item.detail),
           ),
-        ),
-      ),
-      element("h2", null, "Chrome room"),
-      element(
-        "p",
-        { className: "tb-note" },
-        "These are the real pause, loss, and record screens. They do not play a game and they do not write a score.",
-      ),
-      element(
-        "div",
-        { className: "tb-grid-2" },
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("missing") },
-          "Load check",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("pause") },
-          "Pause",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("over") },
-          "Game over",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("record") },
-          "New record",
         ),
       ),
     );
@@ -1137,7 +1413,7 @@
             element(
               "p",
               { className: "tb-copy" },
-              "No scores yet. The cartridges are still in the crate.",
+              "No scores yet. Insert a free coin and play.",
             ),
           )
         : null,
@@ -1227,18 +1503,18 @@
     );
   }
   function FangsScreen({ save }) {
-    const open = CABINET_ACHIEVEMENTS.filter(
-      (item) => save.achievements[item.id],
-    ).length;
+    const gameStamps = CARTRIDGES.flatMap((game) => game.achievements);
+    const allStamps = [...CABINET_ACHIEVEMENTS, ...gameStamps];
+    const open = allStamps.filter((item) => save.achievements[item.id]).length;
     return element(
       "div",
       { className: "tb-stack" },
       element("p", { className: "tb-kicker" }, "THUNDERFANG"),
-      element("h1", null, "Stamps ", open, "/", CABINET_ACHIEVEMENTS.length),
+      element("h1", null, "Stamps ", open, "/", allStamps.length),
       element(
         "p",
         { className: "tb-copy" },
-        "Cabinet stamps can be earned now. Game stamps stay sealed until Phase II.",
+        "Collect cabinet and cartridge stamps. Every stamp is yours to keep.",
       ),
       CABINET_ACHIEVEMENTS.map((item) => {
         const at = save.achievements[item.id];
@@ -1265,13 +1541,21 @@
           ),
         );
       }),
-      element("h2", null, "In the crates"),
+      element("h2", null, "Game stamps"),
       CARTRIDGES.flatMap((game) =>
         game.achievements.map((item) =>
           element(
             "article",
             { key: item.id, className: "tb-ach" },
-            element("span", { className: "tb-chip seal" }, "Sealed"),
+            element(
+              "span",
+              {
+                className: save.achievements[item.id]
+                  ? "tb-chip good"
+                  : "tb-chip seal",
+              },
+              save.achievements[item.id] ? "Stamped" : "Locked",
+            ),
             element(
               "span",
               { className: "tb-ach-copy" },
@@ -1299,6 +1583,31 @@
       props.notice
         ? element("div", { className: "tb-banner" }, props.notice)
         : null,
+      element("h2", null, "Launcher"),
+      element(
+        "div",
+        { className: "tb-grid-2" },
+        element(
+          "button",
+          {
+            type: "button",
+            className: save.launcher.hand === "left" ? "primary" : "",
+            "aria-pressed": String(save.launcher.hand === "left"),
+            onClick: () => props.onHand("left"),
+          },
+          "Bottom left",
+        ),
+        element(
+          "button",
+          {
+            type: "button",
+            className: save.launcher.hand === "right" ? "primary" : "",
+            "aria-pressed": String(save.launcher.hand === "right"),
+            onClick: () => props.onHand("right"),
+          },
+          "Bottom right",
+        ),
+      ),
       element("h2", null, "Theme"),
       element(
         "div",
@@ -1323,6 +1632,17 @@
         { className: "tb-copy", htmlFor: "vol" },
         "Master ",
         Math.round(save.audio.master * 100),
+      ),
+      element(
+        "div",
+        { className: "tb-level-meter", "aria-hidden": "true" },
+        Array.from({ length: 12 }, (_, index) =>
+          element("i", {
+            key: index,
+            className:
+              index < Math.round(save.audio.master * 12) ? "is-lit" : "",
+          }),
+        ),
       ),
       element("input", {
         id: "vol",
@@ -1439,49 +1759,6 @@
         "Animations ",
         save.animations ? "on" : "off",
       ),
-      element("h2", null, "Launcher"),
-      element(
-        "div",
-        { className: "tb-grid-2" },
-        element(
-          "button",
-          {
-            type: "button",
-            className: save.launcher.hand === "left" ? "primary" : "",
-            onClick: () => props.onHand("left"),
-          },
-          "Left hand",
-        ),
-        element(
-          "button",
-          {
-            type: "button",
-            className: save.launcher.hand === "right" ? "primary" : "",
-            onClick: () => props.onHand("right"),
-          },
-          "Right hand",
-        ),
-      ),
-      element(
-        "button",
-        {
-          type: "button",
-          className: save.launcher.floating ? "primary" : "",
-          onClick: () => props.onFloating(!save.launcher.floating),
-        },
-        "Floating launcher ",
-        save.launcher.floating ? "on" : "off",
-      ),
-      element(
-        "button",
-        { type: "button", onClick: props.onFill },
-        "Fill this view",
-      ),
-      element(
-        "p",
-        { className: "tb-note" },
-        "Minimize drops the cabinet onto the host page. Drag the handle to resize the drawer. Close runs the shutdown and releases the session.",
-      ),
       element("h2", null, "Coins"),
       element(
         "button",
@@ -1529,7 +1806,7 @@
       element(
         "p",
         { className: "tb-copy" },
-        "ThunderBucket Arcade 1.0.0. Developer JellyFangThunderBucket. Phase I is the cabinet, not the games.",
+        "ThunderBucket Arcade 1.0.0. Five original cartridges. Made by JellyFangThunderBucket. EST. 1990.",
       ),
       element(
         "p",
@@ -1551,6 +1828,44 @@
         "p",
         { className: "tb-copy" },
         "A game registers an id, version, title, art, controls, scoring, stamps, and lifecycle: mount, start, pause, resume, stop. The cabinet loads one module at a time and calls stop before the next.",
+      ),
+    );
+  }
+  function ResultScreen({ game, screen, best, saveNotice, onPlay, onMenu }) {
+    return element(
+      "div",
+      { className: "tb-hero tb-result" },
+      element(Pixel, {
+        id: screen.record ? "fang" : "skull",
+        scale: 4,
+        label: screen.record ? "ThunderFang" : "Innocent skull",
+      }),
+      element("h1", null, screen.record ? "NEW RECORD!" : "GAME OVER"),
+      element("p", { className: "tb-copy" }, game.title),
+      element(
+        "div",
+        { className: "tb-final-score" },
+        String(screen.score).padStart(6, "0"),
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        "BEST " + String(best).padStart(6, "0"),
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        saveNotice || "Score saved locally.",
+      ),
+      element(
+        "button",
+        { type: "button", className: "primary", onClick: onPlay },
+        "PLAY AGAIN",
+      ),
+      element(
+        "button",
+        { type: "button", className: "ghost", onClick: onMenu },
+        "Back to games",
       ),
     );
   }
@@ -1737,13 +2052,19 @@
   function MissingScreen({ game, onBack }) {
     return element(
       "div",
-      { className: "tb-hero" },
-      element(Pixel, {
-        id: game?.artwork ?? "bucket",
-        scale: 3,
-        label: game?.title ?? "Cartridge",
-      }),
-      element("h1", null, "Not installed"),
+      { className: "tb-hero tb-slot-result" },
+      element(
+        "div",
+        { className: "tb-pin-reader", "aria-hidden": "true" },
+        element(Pixel, { id: "attendant", scale: 3, label: "" }),
+        element(
+          "div",
+          { className: "tb-pin-row" },
+          Array.from({ length: 8 }, (_, index) => element("i", { key: index })),
+        ),
+        element("span", { className: "tb-pin-scan" }),
+      ),
+      element("h1", { tabindex: -1 }, "Not installed"),
       element(
         "p",
         { className: "tb-copy" },
@@ -1751,25 +2072,60 @@
         " is registered and empty.",
       ),
       element(
-        "p",
-        { className: "tb-note" },
-        "The cabinet checked the registry and stopped. No progress bar. No pretend match.",
-      ),
-      element(
-        "div",
-        { className: "tb-actions" },
-        element(
-          "button",
-          { type: "button", className: "primary", onClick: onBack },
-          "Back to the slot",
-        ),
+        "button",
+        { type: "button", className: "primary", onClick: onBack },
+        "Back to the slot",
       ),
     );
   }
+
+  const SPARK_ORDER = [7, 4, 11, 6, 9, 2, 12, 13, 5, 1, 10, 3, 14, 8, 0];
+
+  function HopperWindow({ tick, count, drop }) {
+    return element(
+      "div",
+      { className: "tb-slot", "aria-hidden": "true" },
+      element("div", { className: "tb-slot-mouth" }),
+      element(
+        "div",
+        { key: tick, className: "tb-hopper-event" },
+        Array.from({ length: drop }, (_, index) =>
+          element(
+            "span",
+            {
+              key: index,
+              className: "tb-coin-fall",
+              style: {
+                animationDelay: `${index * 48}ms`,
+                marginLeft: `${(index - (drop - 1) / 2) * 14}px`,
+              },
+            },
+            element(Pixel, { id: "coin", scale: 2, label: "" }),
+          ),
+        ),
+      ),
+      element(
+        "div",
+        { className: "tb-hopper-sparks" },
+        SPARK_ORDER.map((order) =>
+          element("i", {
+            key: order,
+            className: order < count ? "is-lit" : "",
+          }),
+        ),
+      ),
+      element(
+        "span",
+        { className: "tb-hopper-attendant" },
+        element(Pixel, { id: "attendant", scale: 2, label: "" }),
+      ),
+    );
+  }
+
   function CoinSheet({
     credits,
     bypass,
-    tick,
+    hopper,
     onInsert,
     onDispense,
     onBypass,
@@ -1777,25 +2133,23 @@
   }) {
     return element(
       "div",
-      { className: "tb-sheet", role: "dialog", "aria-label": "Coin door" },
-      element("h2", null, "Coin door"),
+      {
+        className: "tb-sheet",
+        role: "dialog",
+        "aria-labelledby": "tb-coin-title",
+      },
       element(
-        "div",
-        { className: "tb-slot", "aria-hidden": "true" },
-        element("div", { className: "mouth" }),
+        "header",
+        { className: "tb-coin-header" },
+        element("h2", { id: "tb-coin-title" }, "Coin door"),
         element(
-          "div",
-          { key: tick, className: "tb-coin-fall" },
-          element(Pixel, { id: "coin", scale: 2, label: "" }),
+          "output",
+          { className: "tb-hopper-count", "aria-label": "Credits" },
+          pad(credits),
         ),
       ),
-      element(
-        "p",
-        { className: "tb-copy" },
-        "Credits ",
-        pad(credits),
-        ". Complimentary. Always.",
-      ),
+      element(HopperWindow, hopper),
+      element("p", { className: "tb-copy" }, "Complimentary. Always."),
       element(
         "div",
         { className: "tb-grid-2" },
@@ -1811,45 +2165,22 @@
         ),
       ),
       element(
-        "button",
-        {
-          type: "button",
-          className: bypass ? "primary" : "ghost",
-          onClick: () => onBypass(!bypass),
-        },
-        "Bypass ",
-        bypass ? "on" : "off",
-      ),
-      element(
-        "button",
-        { type: "button", className: "ghost", onClick: onClose },
-        "Close door",
-      ),
-    );
-  }
-  function HostPage() {
-    return element(
-      "div",
-      { className: "tb-host" },
-      element(
-        "article",
-        null,
-        element("header", null, "A regular webpage"),
+        "div",
+        { className: "tb-grid-2" },
         element(
-          "p",
-          { className: "tb-flag" },
-          "Host page. ThunderBucket stays in its own drawer and does not restyle this article.",
-        ),
-        element("h1", null, "Saturday market notes"),
-        element(
-          "p",
-          null,
-          "Peaches were early. The bucket stall took lightning as payment and nobody argued.",
+          "button",
+          {
+            type: "button",
+            className: bypass ? "primary" : "ghost",
+            onClick: () => onBypass(!bypass),
+          },
+          "Bypass ",
+          bypass ? "on" : "off",
         ),
         element(
-          "p",
-          null,
-          "This page is only here so minimize, the floating launcher, and the resizable drawer have something to float over.",
+          "button",
+          { type: "button", className: "ghost", onClick: onClose },
+          "Close door",
         ),
       ),
     );

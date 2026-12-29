@@ -80,7 +80,8 @@
     if (current.type === "range" && current.value !== next.value)
       current.value = next.value;
 
-    reconcile(current, next.childNodes);
+    // The game runtime owns the canvas and controls inside this stable host.
+    if (!current.hasAttribute("data-game-host")) reconcile(current, next.childNodes);
   }
 
   function reconcile(parent, desired) {

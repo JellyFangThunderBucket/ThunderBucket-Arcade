@@ -1,29 +1,27 @@
 # Cartridge contract
 
-The five slots are defined in `cabinet/catalog.js`. Phase I ships their metadata, art and cabinet screen previews. The gallery does not request game modules.
-
-A future launch flow can import a bundled module when its slot is selected. In that module, register the installed implementation using the existing metadata as the starting point.
+The five cartridges are listed in `cabinet/catalog.js`. The cabinet loads the matching script from `cabinet/games/` on first play; no remote requests or installation are needed.
 
 ```js
-const { cartridgeById, registerCartridge } = globalThis.ThunderBucket;
-
-registerCartridge({
-  ...cartridgeById("bucket-panic"),
+const A = globalThis.ThunderBucket;
+A.registerCartridge({
+  ...A.cartridgeById("your-game-id"),
   installed: true,
-  create(context) {
-    // Return the cartridge's mount, start, pause, resume and stop methods.
+  create(ctx) {
+    return A.makeGame(game => {
+      return {
+        step(dt) { /* update state in seconds */ },
+        draw() { /* draw original pixel artwork */ },
+      };
+    }, ctx);
   },
 });
 ```
 
-The registry accepts one installed implementation per slot. IDs use 1–48 lowercase letters, digits or hyphens. `inspectCartridge(id)` checks readiness without constructing a session. `loadCartridge(id, context)` returns a session or one of `missing`, `not-installed` and `busy`. One session can be active in a cabinet at a time. `releaseActive()` stops the session on close, minimize, and page or app backgrounding.
+Add metadata, control labels and a script allowlist entry in cabinet.js for additional games. The shared engine owns one 224×256 canvas, a fixed 60 Hz simulation, input handling, pause/resume, local score checkpoints, sound effects and the HUD. The cabinet owns the scoreboards, credits, settings and stamps.
 
-The cartridge context is the interface to cabinet services.
+Engine API: `W`, `H`, `P` (palette), `held`, `ptr`, `action`, `swipe`, `stage`, `score`, `lives`, `add(points)`, `damage()`, `next()`, `award(id)`, `notice(text)`, `sound(name)`, `finish()`, `rect()`, `text()`, `sprite()`, `bg()`, `random()`, `clamp()`, and `hit()`.
 
-- `cartridgeId` and `reducedMotion`
-- `input.held`, `input.pointer`, and `input.subscribe(listener)`
-- `audio.play(name)` for the cabinet sound bank
-- `scoring.submit(score, initials)` and `scoring.markPlayed()`
-- `time.now()` and `onPause(listener)`
+The session exposes `mount(host)`, `start()`, `pause()`, `resume()`, `stop()`, `score` and `finished`. The runtime accepts a single active cartridge. Pause cancels its animation frame and clears held controls. Stop also releases listeners and removes its canvas. The cabinet calls `finish` once per completed or ended run; closing the drawer saves the current score. High scores are checkpointed as soon as they increase.
 
-Mount within the supplied host element. Release timers, event listeners, audio and rendering resources in `stop()`. The cabinet owns saves and scores. Extend `cabinet/sprites.js` to register new pixel art.
+Do not add dependencies, fetched assets, server calls, tracking or third-party game artwork.

@@ -16,6 +16,8 @@ const {
   importPayload,
   sanitize,
   submitScore,
+  updateSave,
+  STORAGE_KEY,
   clearRegistered,
   loadCartridge,
   registerCartridge,
@@ -55,11 +57,11 @@ describe("sprites", () => {
 });
 
 describe("catalog", () => {
-  it("registers five empty phase-one slots with unique ids", () => {
+  it("registers five released cartridge slots with unique ids", () => {
     assert.equal(CARTRIDGES.length, 5);
     const ids = new Set(CARTRIDGES.map((game) => game.id));
     assert.equal(ids.size, 5);
-    assert.ok(CARTRIDGES.every((game) => game.installed === false));
+    assert.ok(CARTRIDGES.every((game) => game.installed === true));
     const stamps = CARTRIDGES.flatMap((game) =>
       game.achievements.map((item) => item.id),
     );
@@ -83,6 +85,57 @@ describe("storage", () => {
     assert.equal(future.ok, false);
     const junk = importPayload("{");
     assert.equal(junk.ok, false);
+  });
+
+  it("serializes edits and protects newer saves until an explicit replacement", async () => {
+    const items = new Map();
+    const original = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "localStorage",
+    );
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key) => items.get(key),
+        setItem: (key, value) => items.set(key, value),
+      },
+    });
+    try {
+      const increment = (s) => ({ ...s, credits: s.credits + 1 });
+      const postScore = (s) => submitScore(s, "brickfang", 120, "ONE").save;
+      await Promise.all([
+        updateSave(increment),
+        updateSave(postScore),
+        updateSave(increment),
+      ]);
+      const saved = JSON.parse(items.get(STORAGE_KEY));
+      assert.equal(saved.credits, 10);
+      assert.equal(saved.scores.brickfang.best, 120);
+      const future = JSON.stringify({ schema: 2, credits: 42 });
+      items.set(STORAGE_KEY, future);
+      assert.equal((await updateSave(increment)).readOnly, true);
+      assert.equal(items.get(STORAGE_KEY), future);
+      assert.equal(
+        importPayload(JSON.stringify({ schema: 2, save: defaultSave() })).ok,
+        false,
+      );
+      assert.equal(
+        (await updateSave(defaultSave, { replace: true })).save.credits,
+        8,
+      );
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else delete globalThis.localStorage;
+    }
+  });
+
+  it("ranks separate identical entries without assigning a dropped tie a rank", () => {
+    let save = defaultSave();
+    for (let index = 1; index <= 11; index++) {
+      const result = submitScore(save, "brickfang", 100, "ACE", 1000);
+      assert.equal(result.rank, index <= 10 ? index : null);
+      save = result.save;
+    }
   });
 
   it("keeps a top-ten board and a personal record", () => {

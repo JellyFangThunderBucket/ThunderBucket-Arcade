@@ -15,23 +15,23 @@
   const CARTRIDGES = [
     {
       id: "bucket-panic",
-      version: "0.0.0",
+      version: "1.0.0",
       title: "Bucket Panic",
       tagline: "Keep the pail. Lose the calm.",
       description:
-        "A one-bucket scramble. Lightning falls in, and the pail does not ask permission.",
+        "Catch falling storm energy, bank a full charge, and dodge red shards. The pail does not ask permission.",
       artwork: "bucket",
-      installed: false,
+      installed: true,
       players: "1",
       controls: [
         { action: "Slide", input: "Drag or left / right" },
         { action: "Catch", input: "Hold the bucket under the bolt" },
-        { action: "Dump", input: "Tap when the pail sparks" },
+        { action: "Dump", input: "Tap BANK at eight charges" },
       ],
       scoring: [
-        "Each caught bolt adds to the chain.",
-        "A drop resets the chain.",
-        "Panic meter emptying ends the run.",
+        "Bolts score 10; stars score 50; streaks earn bonuses.",
+        "Miss a bolt or star and the chain resets.",
+        "Bank eight charges for 80 points. Three shard hits end the run.",
       ],
       achievements: [
         {
@@ -48,23 +48,23 @@
     },
     {
       id: "thunder-squadron",
-      version: "0.0.0",
+      version: "1.0.0",
       title: "Thunder Squadron",
       tagline: "Three bolts. One formation.",
       description:
-        "A tight formation shooter. The squadron banks as a single animal made of weather.",
+        "Pilot three lightning craft together. Switch between a broad firing spread and a focused formation while storm drones fight back.",
       artwork: "squadron",
-      installed: false,
+      installed: true,
       players: "1",
       controls: [
         { action: "Bank", input: "Drag or left / right" },
-        { action: "Fire", input: "Tap" },
-        { action: "Focus", input: "Hold" },
+        { action: "Fire", input: "Automatic" },
+        { action: "Focus", input: "Tap FOCUS to toggle formation" },
       ],
       scoring: [
-        "Hits score by formation tightness.",
-        "A grazed wing is worth more than a safe lane.",
-        "Losing a bolt ends the sortie.",
+        "Focused hits score 30; wide hits score 20.",
+        "Destroy twelve drones to advance a wave.",
+        "Three collisions end the sortie.",
       ],
       achievements: [
         {
@@ -81,13 +81,13 @@
     },
     {
       id: "brickfang",
-      version: "0.0.0",
+      version: "1.0.0",
       title: "BrickFang",
       tagline: "The wall bites back.",
       description:
         "Break the courses. Some bricks have teeth, and they remember who hit them.",
       artwork: "brick",
-      installed: false,
+      installed: true,
       players: "1",
       controls: [
         { action: "Move paddle", input: "Drag or left / right" },
@@ -95,15 +95,15 @@
         { action: "Snap", input: "Tap while the ball is live" },
       ],
       scoring: [
-        "Plain bricks score small.",
-        "Fanged bricks score large and come back once.",
+        "Use SNAP to redirect a ball upward once per paddle bounce.",
+        "Fanged bricks take two hits; each destroyed brick scores 30.",
         "A clear board banks a bonus.",
       ],
       achievements: [
         {
           id: "brickfang-clear",
           title: "Gum Line",
-          detail: "Clear a board of fanged bricks.",
+          detail: "Clear a board containing fanged bricks.",
         },
         {
           id: "brickfang-no-snap",
@@ -114,29 +114,28 @@
     },
     {
       id: "jelly-escape",
-      version: "0.0.0",
+      version: "1.0.0",
       title: "Jelly Escape",
       tagline: "Soft body. Hard exit.",
       description:
-        "A jelly that will not hold a shape, looking for a door that will not hold still.",
+        "Navigate a new maze each round, collect three keys and escape through the door before clockwork hazards catch you.",
       artwork: "jelly",
-      installed: false,
+      installed: true,
       players: "1",
       controls: [
-        { action: "Ooze", input: "Drag" },
-        { action: "Hop", input: "Tap" },
-        { action: "Squeeze", input: "Hold, then release" },
+        { action: "Ooze", input: "Swipe or use direction buttons" },
+        { action: "Escape", input: "Collect all three keys, then reach the door" },
       ],
       scoring: [
-        "Doors score when you clear them.",
-        "Leftover jelly on the hinge is a penalty.",
+        "Keys score 75; a cleared door scores 150.",
+        "Clockwork collisions or running out of time cost a life.",
         "Time left becomes bonus.",
       ],
       achievements: [
         {
           id: "jelly-escape-clean",
           title: "No Residue",
-          detail: "Clear a door without a smear.",
+          detail: "Clear a maze without losing a life.",
         },
         {
           id: "jelly-escape-three",
@@ -147,23 +146,22 @@
     },
     {
       id: "timber-trouble",
-      version: "0.0.0",
+      version: "1.0.0",
       title: "Timber Trouble",
       tagline: "The log has opinions.",
       description:
-        "Roll, brake, and hop a log that would rather be a tree again. The river is not the hazard. The lumber is.",
+        "Steer a tiny raft down the river. Hop over logs, dodge rocks, and collect acorns.",
       artwork: "timber",
-      installed: false,
+      installed: true,
       players: "1",
       controls: [
-        { action: "Roll", input: "Left / right or tilt drag" },
-        { action: "Brake", input: "Hold" },
-        { action: "Hop", input: "Tap" },
+        { action: "Steer", input: "Drag or left / right" },
+        { action: "Hop", input: "Tap HOP or the playfield" },
       ],
       scoring: [
         "Distance scores.",
-        "Clean hops multiply.",
-        "A soak ends the run.",
+        "Clean hops build a bonus; acorns score 25.",
+        "Three collisions end the run. Rocks cannot be hopped.",
       ],
       achievements: [
         {
@@ -174,7 +172,7 @@
         {
           id: "timber-trouble-dry",
           title: "Dry Seat",
-          detail: "Finish a stretch without a soak.",
+          detail: "Survive 25 seconds without a collision.",
         },
       ],
     },
@@ -244,10 +242,10 @@
       test: (s) => s.fullscreenOnce,
     },
     {
-      id: "specimen",
-      title: "Chrome Room",
-      detail: "Open a pause, game-over, or record preview.",
-      test: (s) => s.specimens >= 1,
+      id: "first-run",
+      title: "First Credit",
+      detail: "Start your first real cartridge.",
+      test: (s) => Object.values(s.scores).some(game => game.played > 0),
     },
   ];
   function cartridgeById(id) {
