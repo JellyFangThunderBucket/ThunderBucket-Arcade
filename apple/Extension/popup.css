@@ -1,0 +1,41 @@
+@font-face {
+  font-family: Arcade;
+  src: url("cabinet/fonts/press-start-2p.woff2") format("woff2");
+}
+
+body {
+  width: 240px;
+  margin: 0;
+  padding: 16px;
+  background: #f9f5e6;
+  color: #293652;
+  font:
+    10px/1.7 Arcade,
+    monospace;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 12px;
+}
+
+button {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 6px;
+  border: 2px solid currentColor;
+  background: #d6e1f1;
+  color: inherit;
+  box-shadow: 3px 3px currentColor;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:first-of-type {
+  background: #edd69f;
+}
+
+p:empty {
+  display: none;
+}

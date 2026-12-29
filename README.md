@@ -54,3 +54,11 @@ The arcade is designed to grow. Five games are only the beginning.
 [JellyFangThunderBucket](https://github.com/JellyFangThunderBucket)
 
 Insert coin. We've already paid for it.
+
+### Phase I cabinet
+
+Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. The five cartridge slots, high-score boards, and game-screen previews are available. Game code ships in a later phase.
+
+For iPhone and iPad, open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The project builds the native cabinet app and embeds the Safari Web Extension. See the [Safari setup and device checks](docs/SAFARI.md).
+
+Run the cabinet unit tests with `node --test tests/arcade.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).

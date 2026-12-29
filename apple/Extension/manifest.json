@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "ThunderBucket Arcade",
+  "description": "An offline pocket arcade cabinet with complimentary coins.",
+  "version": "1.0.0",
+  "icons": {
+    "48": "icons/arcade-48.png",
+    "128": "icons/arcade-128.png"
+  },
+  "action": {
+    "default_title": "ThunderBucket Arcade",
+    "default_icon": "icons/arcade-48.png",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "web_accessible_resources": [
+    {
+      "resources": ["cabinet/index.html"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
