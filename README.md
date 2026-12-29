@@ -34,6 +34,14 @@ Because not everything needs to be productive. Sometimes you just need to play a
 - Expandable game cartridge architecture
 - Unlimited complimentary arcade coins
 
+## Cartridges
+
+- **Bucket Panic** — catch storm energy, bank charges, dodge shards.
+- **Thunder Squadron** — fly three lightning craft in a changing formation.
+- **BrickFang** — break two-hit bricks and redirect the ball with SNAP.
+- **Jelly Escape** — collect three keys in a shifting maze and find the exit.
+- **Timber Trouble** — steer a raft, hop logs, collect acorns.
+
 ## Philosophy
 
 - Zero runtime dependencies
@@ -45,7 +53,7 @@ Because not everything needs to be productive. Sometimes you just need to play a
 
 ## Development
 
-Version 1.0.0 is currently in development.
+Version 1.0.0 contains five playable cartridges.
 
 The arcade is designed to grow. Five games are only the beginning.
 
@@ -55,12 +63,12 @@ The arcade is designed to grow. Five games are only the beginning.
 
 Insert coin. We've already paid for it.
 
-### Phase I cabinet
+## Play
 
-Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. The five cartridge slots, high-score boards, and game-screen previews are available. Game code ships in a later phase.
+Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. All five cartridges are bundled and playable offline. Each has its own rules, controls, achievements and local high-score board.
 
-For iPhone and iPad, open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The project builds the native cabinet app and embeds the Safari Web Extension. See the [Safari setup and device checks](docs/SAFARI.md).
+For iPhone and iPad, use the GitHub Actions **Build iOS IPA** workflow or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
 
-Run the cabinet unit tests with `node --test tests/arcade.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
+Run the cabinet unit tests with `node --test tests/*.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
 
 Try the [corner launcher](cabinet/launcher.html) on a static host. Tap the lightning bucket to toggle the arcade drawer. Choose its corner in **Gear → Launcher**.

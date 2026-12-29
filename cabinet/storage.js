@@ -48,7 +48,7 @@
     if (!value || typeof value !== "object") return null;
     const row = value;
     const score = typeof row.score === "number" ? Math.round(row.score) : NaN;
-    const at = typeof row.at === "number" ? row.at : Date.now();
+    const at = Number.isFinite(row.at) ? row.at : Date.now();
     if (!Number.isFinite(score) || score < 0 || score > 99_999_999) return null;
     return { initials: cleanInitials(row.initials), score, at };
   }
@@ -68,7 +68,7 @@
       typeof row.best === "number" ? clamp(row.best, 0, 99_999_999) : 0,
     );
     const played =
-      typeof row.played === "number" && row.played >= 0
+      Number.isFinite(row.played) && row.played >= 0
         ? Math.floor(row.played)
         : 0;
     return { best, top: top.slice(0, 10), recent: recent.slice(0, 8), played };
@@ -216,6 +216,9 @@
     }
     if (parsed && typeof parsed === "object" && "save" in parsed) {
       const wrapped = parsed;
+      if (typeof wrapped.schema === "number" && wrapped.schema > SCHEMA) {
+        return { ok: false, error: "This backup is from a newer cabinet." };
+      }
       if (wrapped.product && wrapped.product !== PRODUCT) {
         return { ok: false, error: "That file is not a ThunderBucket backup." };
       }
@@ -229,21 +232,18 @@
     }
     const clean = Math.max(0, Math.min(99_999_999, Math.round(score)));
     const entry = { initials: cleanInitials(initials), score: clean, at: now };
-    const prev = save.scores[gameId] ?? {
-      best: 0,
-      top: [],
-      recent: [],
-      played: 0,
-    };
+    const prev = Object.hasOwn(save.scores, gameId)
+      ? save.scores[gameId]
+      : {
+          best: 0,
+          top: [],
+          recent: [],
+          played: 0,
+        };
     const top = [...prev.top, entry]
       .sort((a, b) => b.score - a.score)
       .slice(0, 10);
-    const rankIndex = top.findIndex(
-      (row) =>
-        row.at === entry.at &&
-        row.score === entry.score &&
-        row.initials === entry.initials,
-    );
+    const rankIndex = top.indexOf(entry);
     const recent = [entry, ...prev.recent].slice(0, 8);
     const best = Math.max(prev.best, clean);
     const next = {
@@ -260,12 +260,14 @@
     };
   }
   function markPlayed(save, gameId) {
-    const prev = save.scores[gameId] ?? {
-      best: 0,
-      top: [],
-      recent: [],
-      played: 0,
-    };
+    const prev = Object.hasOwn(save.scores, gameId)
+      ? save.scores[gameId]
+      : {
+          best: 0,
+          top: [],
+          recent: [],
+          played: 0,
+        };
     return {
       ...save,
       scores: {
@@ -287,17 +289,34 @@
     return { save: { ...save, achievements }, unlocked };
   }
   let extensionStore;
+  let saveQueue = Promise.resolve();
 
   async function useExtensionStorage(area) {
     try {
       const values = await area.get([STORAGE_KEY, QUARANTINE_KEY]);
       extensionStore = {
         getItem: (key) => values[key] ?? null,
-        setItem(key, value) {
+        async refresh() {
+          const latest = await area.get([STORAGE_KEY, QUARANTINE_KEY]);
+          values[STORAGE_KEY] = latest[STORAGE_KEY];
+          values[QUARANTINE_KEY] = latest[QUARANTINE_KEY];
+        },
+        async setItem(key, value) {
+          await area.set({ [key]: value });
           values[key] = value;
-          return area.set({ [key]: value });
         },
       };
+      const changes = (globalThis.browser ?? globalThis.chrome)?.storage
+        ?.onChanged;
+      changes?.addListener((items, namespace) => {
+        if (namespace !== "local") return;
+        for (const key of [STORAGE_KEY, QUARANTINE_KEY]) {
+          if (items[key]) values[key] = items[key].newValue;
+        }
+        if (items[STORAGE_KEY] || items[QUARANTINE_KEY]) {
+          window.dispatchEvent(new Event("thunderbucket:save-changed"));
+        }
+      });
     } catch {
       // The page still runs with whatever local storage the browser exposes.
     }
@@ -337,25 +356,26 @@
     }
   }
 
-  function loadSave() {
+  function loadSave({ strict = false } = {}) {
     const fresh = { save: defaultSave(), persist: true };
     const store = memory();
+    const unavailable = {
+      ...fresh,
+      unavailable: true,
+      notice: "Storage is unavailable. Export a backup to keep changes.",
+    };
+    if (!store) return unavailable;
     let raw;
     try {
-      raw = store?.getItem(STORAGE_KEY);
+      raw = store.getItem(STORAGE_KEY);
     } catch {
-      return {
-        ...fresh,
-        notice: "Storage is unavailable. Export a backup to keep changes.",
-      };
+      if (strict) throw new Error("Could not read the save before writing");
+      return unavailable;
     }
     if (!raw) return fresh;
     try {
       const result = sanitize(JSON.parse(raw));
-      if (result.ok) {
-        if (result.migrated) void writeSave(result.save);
-        return { save: result.save, persist: true };
-      }
+      if (result.ok) return { save: result.save, persist: true };
       if (result.error.includes("newer")) {
         return { ...fresh, persist: false, notice: result.error };
       }
@@ -370,8 +390,32 @@
     };
   }
 
-  function writeSave(save) {
-    return saveItem(STORAGE_KEY, JSON.stringify(save));
+  // Run each edit against the latest persisted data so a busy cabinet cannot
+  // overwrite another tab's coins, settings or finished runs with a stale copy.
+  function updateSave(edit, { replace = false } = {}) {
+    async function apply() {
+      if (extensionStore) await extensionStore.refresh();
+      const current = loadSave({ strict: true });
+      if (current.unavailable) return {};
+      if (!current.persist && !replace)
+        return { readOnly: true, notice: current.notice };
+
+      const save = edit(current.save);
+      const written = await saveItem(STORAGE_KEY, JSON.stringify(save));
+      return written ? { save } : {};
+    }
+
+    const pending = saveQueue.then(() => {
+      // The native bridge has one WebView, and file URLs can have an opaque origin.
+      const locks =
+        globalThis.location?.protocol === "file:"
+          ? null
+          : globalThis.navigator?.locks;
+      return locks ? locks.request(STORAGE_KEY, apply) : apply();
+    });
+    const result = pending.catch(() => ({}));
+    saveQueue = result;
+    return result;
   }
 
   function readQuarantine() {
@@ -395,7 +439,7 @@
     markPlayed,
     applyAchievements,
     loadSave,
-    writeSave,
+    updateSave,
     readQuarantine,
     useExtensionStorage,
   });

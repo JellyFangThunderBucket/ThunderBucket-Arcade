@@ -13,7 +13,7 @@
     importPayload,
     loadSave,
     readQuarantine,
-    writeSave,
+    updateSave,
   } = Arcade;
   const { ART, SWATCH } = Arcade;
   const TABS = [
@@ -61,7 +61,224 @@
     let bootTimer, flashTimer, toastTimer, buzzTimer, pendingCoin;
     let queued = false;
     let lastDrawerLayout;
-    let focusTarget;
+    let focusTarget,
+      activeRun = null,
+      loadToken = 0,
+      pendingWrites = 0;
+    const gameScripts = new Map();
+    const settings = {
+      "bucket-panic": {
+        actionLabel: "BANK",
+        hint: "Drag to catch gold bolts and stars. Avoid red shards. BANK at 8 charges.",
+      },
+      "thunder-squadron": {
+        actionLabel: "FOCUS",
+        hint: "Drag to steer. Auto-fire; FOCUS toggles your formation.",
+      },
+      brickfang: {
+        actionLabel: "SERVE / SNAP",
+        hint: "Drag the paddle. Tap SERVE to launch or SNAP to redirect upward.",
+      },
+      "jelly-escape": {
+        controls: "maze",
+        hint: "Swipe or use arrows. Collect three keys, then find the open door.",
+      },
+      "timber-trouble": {
+        actionLabel: "HOP",
+        hint: "Drag to steer. HOP over logs; dodge rocks and collect acorns.",
+      },
+    };
+    function installGame(id) {
+      if (inspectCartridge(id).ok) return Promise.resolve();
+      if (!Object.hasOwn(settings, id))
+        return Promise.reject(new Error("Unknown cartridge"));
+      if (!gameScripts.has(id)) {
+        const promise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "games/" + id + ".js";
+          script.onload = () => {
+            if (inspectCartridge(id).ok) resolve();
+            else {
+              script.remove();
+              reject(new Error("Cartridge did not register"));
+            }
+          };
+          script.onerror = () => {
+            script.remove();
+            reject(new Error("Cartridge did not load"));
+          };
+          document.head.append(script);
+        }).catch((error) => {
+          gameScripts.delete(id);
+          throw error;
+        });
+        gameScripts.set(id, promise);
+      }
+      return gameScripts.get(id);
+    }
+    async function beginGame(id) {
+      if (activeRun) return;
+      const game = cartridgeById(id);
+      if (!game?.installed) return;
+      audio.unlock();
+      const token = ++loadToken;
+      setCoinsOpen(false);
+      setToast(null);
+      setFx("cart");
+      setStack([{ name: "loading", game: id }]);
+      audio.play("cartridge");
+      buzz("selection");
+      try {
+        await installGame(id);
+        // Give the short cartridge insertion ritual a chance to be seen; no fake progress.
+        if (save.animations && !reduced)
+          await new Promise((r) => setTimeout(r, 380));
+        if (
+          token !== loadToken ||
+          stack.at(-1).name !== "loading" ||
+          (embedded && !drawerOpen)
+        )
+          return;
+        if (document.hidden) {
+          setStack([{ name: "gallery" }]);
+          return;
+        }
+        readLatest();
+        const run = { id, best: save.scores[id]?.best || 0, session: null };
+        const result = Arcade.loadCartridge(id, {
+          ...settings[id],
+          cartridgeId: id,
+          title: game.title,
+          best: run.best,
+          reducedMotion: reduced || !save.animations,
+          audio,
+          feedback: (kind) => buzz(kind),
+          scoring: {
+            checkpoint(score) {
+              if (
+                activeRun !== run ||
+                !Number.isFinite(score) ||
+                score <= (save.scores[id]?.best ?? 0)
+              )
+                return;
+              setSave(
+                (s) => {
+                  const board = s.scores[id] ?? {
+                    best: 0,
+                    top: [],
+                    recent: [],
+                    played: 0,
+                  };
+                  if (score <= board.best) return s;
+                  return {
+                    ...s,
+                    scores: { ...s.scores, [id]: { ...board, best: score } },
+                  };
+                },
+                { paint: false },
+              );
+            },
+            award(achievement) {
+              if (activeRun !== run || save.achievements[achievement]) return;
+              const stamp = game.achievements.find(
+                (item) => item.id === achievement,
+              );
+              if (!stamp) return;
+              const at = Date.now();
+              setSave((s) =>
+                s.achievements[achievement]
+                  ? s
+                  : {
+                      ...s,
+                      achievements: { ...s.achievements, [achievement]: at },
+                    },
+              );
+              audio.play("achievement");
+              buzz("achievement");
+              setToast({ title: stamp.title, detail: stamp.detail });
+            },
+          },
+          finish: (score) => {
+            if (activeRun === run) finishRun(score);
+          },
+        });
+        if (!result.ok) throw new Error(result.reason);
+        run.session = result.session;
+        activeRun = run;
+        setFx("screen");
+        setStack([{ name: "playing", game: id }]);
+        queueMicrotask(() => {
+          if (activeRun !== run) return;
+          try {
+            run.session.mount(root.querySelector("[data-game-host]"));
+            run.session.start();
+          } catch {
+            cancelGame("Cartridge could not start.", id);
+            return;
+          }
+          const bypass = save.bypassCoins;
+          commit(
+            (s) =>
+              Arcade.markPlayed(
+                {
+                  ...s,
+                  credits: bypass ? s.credits : Math.max(0, s.credits - 1),
+                  coinsDispensed:
+                    s.coinsDispensed + (!bypass && s.credits === 0 ? 1 : 0),
+                },
+                id,
+              ),
+            false,
+          );
+          if (!bypass) {
+            audio.play("coin");
+            buzz("coin");
+          }
+          audio.play("loaded");
+        });
+      } catch (error) {
+        if (token !== loadToken) return;
+        cancelGame("Cartridge failed to load.", id);
+      }
+    }
+    function cancelGame(message, id) {
+      ++loadToken;
+      activeRun = null;
+      releaseActive();
+      audio.stop();
+      setStack([{ name: "gallery" }, { name: "info", game: id }]);
+      setToast({ title: "Cartridge stopped", detail: message });
+    }
+
+    function finishRun(score, { announce = true } = {}) {
+      const run = activeRun;
+      if (!run) return;
+      activeRun = null;
+      releaseActive();
+      audio.stop();
+      score = Number.isFinite(score)
+        ? Math.max(0, Math.min(99_999_999, Math.round(score)))
+        : 0;
+      const initials = save.initials;
+      const at = Date.now();
+      setSave((s) => Arcade.submitScore(s, run.id, score, initials, at).save);
+      const record = score > run.best && score > 0;
+      setStack([{ name: "result", game: run.id, score, record }]);
+      setFx("over");
+      if (announce) {
+        audio.play(record ? "record" : "gameover");
+        if (record) {
+          buzz("record");
+          if (save.animations && !reduced) setLightning(true);
+        }
+      }
+    }
+
+    function leaveGame() {
+      ++loadToken;
+      if (activeRun) finishRun(activeRun.session.score, { announce: false });
+      else if (stack.at(-1).name === "loading") setStack([{ name: "gallery" }]);
+    }
     function redraw() {
       if (queued) return;
       queued = true;
@@ -85,19 +302,30 @@
         }
       });
     }
-    function setSave(next) {
-      save = typeof next === "function" ? next(save) : next;
+    function adoptSave(next) {
+      save = next;
       audio.setPrefs(save.audio);
+    }
+    function setSave(edit, { paint = true, replace = false, preview } = {}) {
+      adoptSave(preview ?? edit(save));
       if (persist) {
-        void writeSave(save).then((saved) => {
-          if (!saved) {
+        pendingWrites++;
+        void updateSave(edit, { replace }).then((saved) => {
+          pendingWrites--;
+          if (pendingWrites) return;
+          if (saved.save) {
+            adoptSave(saved.save);
+            if (paint) redraw();
+          } else {
+            if (saved.readOnly) persist = false;
             notice =
+              saved.notice ??
               "Storage is unavailable. Export a backup to keep these changes.";
             redraw();
           }
         });
       }
-      redraw();
+      if (paint) redraw();
     }
     function setStack(next) {
       stack = typeof next === "function" ? next(stack) : next;
@@ -154,11 +382,8 @@
     }
     function park() {
       clearTimeout(pendingCoin);
-      try {
-        releaseActive();
-      } finally {
-        audio.suspend();
-      }
+      activeRun?.session.pause();
+      audio.suspend();
     }
     motion.addEventListener("change", () => {
       reduced = motion.matches;
@@ -169,10 +394,43 @@
       fullscreen = Boolean(document.fullscreenElement);
       redraw();
     });
+    function readLatest() {
+      if (pendingWrites) return;
+      const latest = loadSave();
+      if (latest.unavailable) {
+        notice = latest.notice;
+        redraw();
+        return;
+      }
+      if (latest.persist) {
+        adoptSave(latest.save);
+        persist = true;
+      } else {
+        persist = false;
+      }
+      notice = latest.notice ?? null;
+      quarantine = readQuarantine();
+      redraw();
+    }
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) park();
+      if (document.hidden) {
+        if (stack.at(-1).name === "loading") leaveGame();
+        park();
+      } else readLatest();
     });
-    window.addEventListener("pagehide", park);
+    window.addEventListener("storage", (event) => {
+      if (
+        event.key === Arcade.STORAGE_KEY ||
+        event.key === Arcade.QUARANTINE_KEY ||
+        event.key === null
+      )
+        readLatest();
+    });
+    window.addEventListener("thunderbucket:save-changed", readLatest);
+    window.addEventListener("pagehide", () => {
+      leaveGame();
+      park();
+    });
     window.addEventListener("thunderbucket:park", park);
     if (embedded) {
       window.addEventListener("message", (event) => {
@@ -193,36 +451,30 @@
       if (event.key !== "Escape") return;
       if (confirmReset) setConfirmReset(false);
       else if (coinsOpen) setCoinsOpen(false);
+      else if (activeRun) activeRun.session.pause();
       else if (embedded) closeDrawer();
     });
-    setSave(save);
+    audio.setPrefs(save.audio);
+    redraw();
     function commit(recipe, announce = true) {
-      setSave((prev) => {
-        const { save: next, unlocked } = applyAchievements(recipe(prev));
-        if (
-          announce &&
-          unlocked.length &&
-          stack.at(-1).name !== "boot" &&
-          stack.at(-1).name !== "power"
-        ) {
-          const first = unlocked[0];
-          if (first) {
-            queueMicrotask(() => {
-              audio.play("achievement");
-              pulse("achievement", next.haptics);
-              setBuzzing(true);
-              setToast({
-                title:
-                  unlocked.length > 1
-                    ? `${first.title} +${unlocked.length - 1}`
-                    : first.title,
-                detail: first.detail,
-              });
-            });
-          }
-        }
-        return next;
-      });
+      const at = Date.now();
+      const { save: next, unlocked } = applyAchievements(recipe(save), at);
+      setSave((s) => applyAchievements(recipe(s), at).save, { preview: next });
+      const [first] = unlocked;
+      if (announce && first && !["boot", "power"].includes(stack.at(-1).name)) {
+        queueMicrotask(() => {
+          audio.play("achievement");
+          pulse("achievement", next.haptics);
+          setBuzzing(true);
+          setToast({
+            title:
+              unlocked.length > 1
+                ? `${first.title} +${unlocked.length - 1}`
+                : first.title,
+            detail: first.detail,
+          });
+        });
+      }
     }
     function finishBoot() {
       if (bootDone) return;
@@ -258,6 +510,7 @@
       setBuzzing(true);
     }
     function tab(name) {
+      leaveGame();
       audio.play("nav");
       buzz("selection");
       setCoinsOpen(false);
@@ -278,6 +531,7 @@
       setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
     }
     function openCoins() {
+      activeRun?.session.pause();
       audio.play("press");
       buzz("selection");
       hopper = { tick: 0, count: 0, drop: 0 };
@@ -318,6 +572,7 @@
     function closeDrawer() {
       if (!drawerOpen) return;
       drawerOpen = false;
+      leaveGame();
       park();
       if (stack.at(-1).name === "boot") setStack([{ name: "power" }]);
       setCoinsOpen(false);
@@ -379,7 +634,10 @@
       const link = document.createElement("a");
       link.href = url;
       link.download = filename;
+      link.hidden = true;
+      document.body.append(link);
       link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
     function exportBackup() {
@@ -409,7 +667,9 @@
       }
       notice = null;
       persist = true;
-      setSave(applyAchievements(result.save).save);
+      leaveGame();
+      const restored = applyAchievements(result.save).save;
+      setSave(() => restored, { replace: true });
       audio.play("loaded");
       setToast({
         title: "Cabinet restored",
@@ -422,7 +682,9 @@
     }
     function render() {
       const screen = stack.at(-1);
-      const chrome = !["power", "boot", "note"].includes(screen.name);
+      const chrome = !["power", "boot", "note", "playing", "loading"].includes(
+        screen.name,
+      );
       const still = !save.animations || reduced;
       return element(
         "div",
@@ -574,7 +836,7 @@
                   })
                 : null,
               screen.name === "gallery"
-                ? element(GalleryScreen, { onOpen: openGame })
+                ? element(GalleryScreen, { onOpen: openGame, save })
                 : null,
               screen.name === "info"
                 ? element(InfoScreen, {
@@ -582,6 +844,85 @@
                     bypass: save.bypassCoins,
                     onBack: back,
                     onPreview: (name) => preview(screen.game, name),
+                    onPlay: () => void beginGame(screen.game),
+                    save,
+                  })
+                : null,
+              screen.name === "loading"
+                ? element(
+                    "div",
+                    { className: "tb-hero" },
+                    element(Pixel, {
+                      id: cartridgeById(screen.game).artwork,
+                      scale: 3,
+                      label: "",
+                    }),
+                    element("h1", null, "INSERTING CARTRIDGE"),
+                    element(
+                      "p",
+                      { className: "tb-note" },
+                      cartridgeById(screen.game).title,
+                    ),
+                    element(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ghost",
+                        onClick: () => {
+                          ++loadToken;
+                          tab("gallery");
+                        },
+                      },
+                      "Cancel",
+                    ),
+                  )
+                : null,
+              screen.name === "playing"
+                ? element(
+                    "div",
+                    { className: "tb-game-live" },
+                    element(
+                      "div",
+                      { className: "tb-game-heading" },
+                      element("strong", null, cartridgeById(screen.game).title),
+                      element(
+                        "button",
+                        {
+                          type: "button",
+                          className: "tb-iconbtn",
+                          "aria-label": save.audio.muted ? "Unmute" : "Mute",
+                          onClick: () => {
+                            commit(
+                              (s) => ({
+                                ...s,
+                                mutedOnce: true,
+                                audio: { ...s.audio, muted: !s.audio.muted },
+                              }),
+                              false,
+                            );
+                          },
+                        },
+                        save.audio.muted ? "OFF" : "SND",
+                      ),
+                    ),
+                    element("div", {
+                      "data-game-host": "",
+                      className: "tb-game-host",
+                    }),
+                  )
+                : null,
+              screen.name === "result"
+                ? element(ResultScreen, {
+                    game: cartridgeById(screen.game),
+                    screen,
+                    best: save.scores[screen.game]?.best ?? screen.score,
+                    saveNotice:
+                      notice ||
+                      (!persist
+                        ? "Storage is read-only. Export a backup."
+                        : null),
+                    onPlay: () => void beginGame(screen.game),
+                    onMenu: () => tab("gallery"),
                   })
                 : null,
               screen.name === "scores"
@@ -622,7 +963,11 @@
                     },
                     onAudio: (patch) =>
                       commit(
-                        (s) => ({ ...s, audio: { ...s.audio, ...patch } }),
+                        (s) => ({
+                          ...s,
+                          mutedOnce: s.mutedOnce || patch.muted === true,
+                          audio: { ...s.audio, ...patch },
+                        }),
                         false,
                       ),
                     onHaptics: (haptics) => {
@@ -772,7 +1117,7 @@
                           const next = defaultSave();
                           notice = null;
                           persist = true;
-                          setSave(next);
+                          setSave(() => next, { replace: true });
                           releaseActive();
                           setConfirmReset(false);
                           setStack([{ name: "power" }]);
@@ -845,7 +1190,11 @@
         "div",
         { className: "tb-service-strip" },
         element(Pixel, { id: "attendant", scale: 2, label: "" }),
-        element("p", { className: "tb-note" }, "JellyFangThunderBucket"),
+        element(
+          "p",
+          { className: "tb-note" },
+          "JellyFangThunderBucket · EST. 1990",
+        ),
       ),
     );
   }
@@ -903,7 +1252,7 @@
       element(
         "p",
         { className: "tb-note" },
-        "Eight credits are already in the hopper. More are free.",
+        "Just go play games, bro. Take a second. It’s all good. I know that last chapter was tough. But you made it.",
       ),
       element(
         "div",
@@ -920,7 +1269,7 @@
       ),
     );
   }
-  function GalleryScreen({ onOpen }) {
+  function GalleryScreen({ onOpen, save }) {
     return element(
       "div",
       { className: "tb-stack" },
@@ -929,7 +1278,7 @@
       element(
         "p",
         { className: "tb-copy" },
-        "These boards are cut. The games are not in the cabinet yet.",
+        "Five original games. Free coins. Personal bests.",
       ),
       CARTRIDGES.map((game, index) =>
         element(
@@ -938,6 +1287,7 @@
             key: game.id,
             type: "button",
             className: "tb-cart",
+            "data-cart": game.id,
             onClick: () => onOpen(game.id),
           },
           element(
@@ -950,13 +1300,18 @@
             { className: "tb-cart-copy" },
             element("span", { className: "tb-kicker" }, "0", index + 1),
             element("strong", null, game.title),
-            element("span", { className: "tb-chip" }, "Awaiting install"),
+            element(
+              "span",
+              { className: "tb-kicker" },
+              "BEST " +
+                String(save.scores[game.id]?.best || 0).padStart(6, "0"),
+            ),
           ),
         ),
       ),
     );
   }
-  function InfoScreen({ game, bypass, onBack, onPreview }) {
+  function InfoScreen({ game, bypass, onBack, onPreview, onPlay, save }) {
     if (!game) return element("p", null, "Missing slot.");
     return element(
       "div",
@@ -977,19 +1332,26 @@
       ),
       element("h1", null, game.title),
       element("p", { className: "tb-copy" }, game.tagline),
-      element(
-        "span",
-        { className: "tb-chip" },
-        "Awaiting install \u00B7 v",
-        game.version,
-      ),
+      element("span", { className: "tb-chip" }, "Ready \u00B7 v", game.version),
       element("p", { className: "tb-copy" }, game.description),
       element(
         "p",
         { className: "tb-note" },
         bypass
-          ? "Coin door is bypassed. A future run will not ask for a credit."
-          : "A future run will ask for one credit.",
+          ? "Free play. Coin door bypassed."
+          : "One complimentary credit per run. More coins are always free.",
+      ),
+      element(
+        "button",
+        { type: "button", className: "primary tb-start-game", onClick: onPlay },
+        "PLAY · ",
+        bypass ? "FREE PLAY" : "1 COIN",
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        "PERSONAL BEST " +
+          String(save.scores[game.id]?.best || 0).padStart(6, "0"),
       ),
       element("h2", null, "Controls"),
       element(
@@ -1012,48 +1374,22 @@
           element("li", { key: line, className: "tb-copy" }, line),
         ),
       ),
-      element("h2", null, "Sealed stamps"),
+      element("h2", null, "Fang stamps"),
       game.achievements.map((item) =>
         element(
           "div",
           { key: item.id, className: "tb-ach", style: { boxShadow: "none" } },
-          element("span", { className: "tb-chip seal" }, "Sealed"),
+          element(
+            "span",
+            { className: "tb-chip seal" },
+            save.achievements[item.id] ? "Earned" : "Sealed",
+          ),
           element(
             "span",
             { className: "tb-ach-copy" },
             element("strong", null, item.title),
             element("span", { className: "tb-note" }, item.detail),
           ),
-        ),
-      ),
-      element("h2", null, "Chrome room"),
-      element(
-        "p",
-        { className: "tb-note" },
-        "These are the real pause, loss, and record screens. They do not play a game and they do not write a score.",
-      ),
-      element(
-        "div",
-        { className: "tb-grid-2" },
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("missing") },
-          "Load check",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("pause") },
-          "Pause",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("over") },
-          "Game over",
-        ),
-        element(
-          "button",
-          { type: "button", onClick: () => onPreview("record") },
-          "New record",
         ),
       ),
     );
@@ -1077,7 +1413,7 @@
             element(
               "p",
               { className: "tb-copy" },
-              "No scores yet. The cartridges are still in the crate.",
+              "No scores yet. Insert a free coin and play.",
             ),
           )
         : null,
@@ -1167,18 +1503,18 @@
     );
   }
   function FangsScreen({ save }) {
-    const open = CABINET_ACHIEVEMENTS.filter(
-      (item) => save.achievements[item.id],
-    ).length;
+    const gameStamps = CARTRIDGES.flatMap((game) => game.achievements);
+    const allStamps = [...CABINET_ACHIEVEMENTS, ...gameStamps];
+    const open = allStamps.filter((item) => save.achievements[item.id]).length;
     return element(
       "div",
       { className: "tb-stack" },
       element("p", { className: "tb-kicker" }, "THUNDERFANG"),
-      element("h1", null, "Stamps ", open, "/", CABINET_ACHIEVEMENTS.length),
+      element("h1", null, "Stamps ", open, "/", allStamps.length),
       element(
         "p",
         { className: "tb-copy" },
-        "Cabinet stamps can be earned now. Game stamps stay sealed until Phase II.",
+        "Collect cabinet and cartridge stamps. Every stamp is yours to keep.",
       ),
       CABINET_ACHIEVEMENTS.map((item) => {
         const at = save.achievements[item.id];
@@ -1205,13 +1541,21 @@
           ),
         );
       }),
-      element("h2", null, "In the crates"),
+      element("h2", null, "Game stamps"),
       CARTRIDGES.flatMap((game) =>
         game.achievements.map((item) =>
           element(
             "article",
             { key: item.id, className: "tb-ach" },
-            element("span", { className: "tb-chip seal" }, "Sealed"),
+            element(
+              "span",
+              {
+                className: save.achievements[item.id]
+                  ? "tb-chip good"
+                  : "tb-chip seal",
+              },
+              save.achievements[item.id] ? "Stamped" : "Locked",
+            ),
             element(
               "span",
               { className: "tb-ach-copy" },
@@ -1462,7 +1806,7 @@
       element(
         "p",
         { className: "tb-copy" },
-        "ThunderBucket Arcade 1.0.0. Developer JellyFangThunderBucket. Phase I is the cabinet, not the games.",
+        "ThunderBucket Arcade 1.0.0. Five original cartridges. Made by JellyFangThunderBucket. EST. 1990.",
       ),
       element(
         "p",
@@ -1484,6 +1828,44 @@
         "p",
         { className: "tb-copy" },
         "A game registers an id, version, title, art, controls, scoring, stamps, and lifecycle: mount, start, pause, resume, stop. The cabinet loads one module at a time and calls stop before the next.",
+      ),
+    );
+  }
+  function ResultScreen({ game, screen, best, saveNotice, onPlay, onMenu }) {
+    return element(
+      "div",
+      { className: "tb-hero tb-result" },
+      element(Pixel, {
+        id: screen.record ? "fang" : "skull",
+        scale: 4,
+        label: screen.record ? "ThunderFang" : "Innocent skull",
+      }),
+      element("h1", null, screen.record ? "NEW RECORD!" : "GAME OVER"),
+      element("p", { className: "tb-copy" }, game.title),
+      element(
+        "div",
+        { className: "tb-final-score" },
+        String(screen.score).padStart(6, "0"),
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        "BEST " + String(best).padStart(6, "0"),
+      ),
+      element(
+        "p",
+        { className: "tb-note" },
+        saveNotice || "Score saved locally.",
+      ),
+      element(
+        "button",
+        { type: "button", className: "primary", onClick: onPlay },
+        "PLAY AGAIN",
+      ),
+      element(
+        "button",
+        { type: "button", className: "ghost", onClick: onMenu },
+        "Back to games",
       ),
     );
   }

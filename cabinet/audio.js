@@ -2,6 +2,13 @@
   "use strict";
   const Arcade = (globalThis.ThunderBucket ??= {});
   const PRESETS = {
+    pickup: {channel:"events", steps:[{f:720,d:.045,type:"square",g:.12,slide:1020}]},
+    bonus: {channel:"events", steps:[{f:660,d:.055,type:"triangle",g:.18},{f:1100,d:.09,type:"square",g:.12}]},
+    hurt: {channel:"events", steps:[{noise:true,d:.08,g:.13},{f:130,d:.13,type:"triangle",g:.2,slide:65}]},
+    shot: {channel:"events", steps:[{f:380,d:.045,type:"square",g:.065,slide:740}]},
+    bounce: {channel:"events", steps:[{f:260,d:.035,type:"triangle",g:.17,slide:480}]},
+    jump: {channel:"events", steps:[{f:180,d:.1,type:"square",g:.1,slide:490}]},
+    stage: {channel:"events", steps:[{f:520,d:.06,type:"square",g:.15},{f:760,d:.09,type:"triangle",g:.16}]},
     startup: {
       channel: "events",
       steps: [
@@ -140,7 +147,7 @@
       this.nodes.clear();
     }
     play(name) {
-      if (!Object.hasOwn(PRESETS, name)) return;
+      if (document.hidden || !Object.hasOwn(PRESETS, name)) return;
       const preset = PRESETS[name];
       if (!this.channelOn(preset.channel)) return;
       const ctx = this.ensure();
@@ -163,7 +170,11 @@
       if (!this.ctx) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return null;
-        this.ctx = new Ctx();
+        try {
+          this.ctx = new Ctx();
+        } catch {
+          return null;
+        }
         this.master = this.ctx.createGain();
         this.master.gain.value = this.prefs.muted
           ? 0

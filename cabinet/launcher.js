@@ -150,13 +150,8 @@
   function detach() {
     clearTimeout(timeout);
     window.removeEventListener("message", applyLayout);
-    window.removeEventListener("pagehide", pageHide);
     host.remove();
     complete(false);
-  }
-
-  function pageHide(event) {
-    if (!event.persisted) detach();
   }
 
   function applyLayout(event) {
@@ -194,7 +189,6 @@
 
   const timeout = setTimeout(detach, 4000);
   window.addEventListener("message", applyLayout);
-  window.addEventListener("pagehide", pageHide);
   dock.append(button, frame);
   shadow.append(dock);
   document.documentElement.append(host);
