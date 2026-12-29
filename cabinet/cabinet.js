@@ -50,7 +50,7 @@
     let shell = embedded ? "drawer" : "cabinet";
     let fx = "screen";
     let coinsOpen = false;
-    let coinTick = 0;
+    let hopper = { tick: 0, count: 0, drop: 0 };
     let toast = null;
     let confirmReset = false;
     let lightning = false;
@@ -63,12 +63,17 @@
     let pendingCoin, minimizeTimer;
     let queued = false;
     let lastShellState;
+    let focusTarget;
     function redraw() {
       if (queued) return;
       queued = true;
       queueMicrotask(() => {
         queued = false;
         patch(root, render());
+        if (focusTarget) {
+          root.querySelector(focusTarget)?.focus({ preventScroll: true });
+          focusTarget = null;
+        }
         if (embedded) {
           const state = {
             type: "thunderbucket:layout",
@@ -103,7 +108,7 @@
       if (stack.at(-1).name === "boot") {
         bootTimer = setTimeout(
           finishBoot,
-          save.animations && !reduced ? 1500 : 240,
+          save.animations && !reduced ? 1700 : 240,
         );
       }
       if (stack.at(-1).name !== "record") {
@@ -124,8 +129,12 @@
       coinsOpen = value;
       redraw();
     }
-    function setCoinTick(next) {
-      coinTick = next(coinTick);
+    function settleCoins(count) {
+      hopper = {
+        tick: hopper.tick + 1,
+        count: Math.min(15, hopper.count + count),
+        drop: count,
+      };
       redraw();
     }
     function setConfirmReset(value) {
@@ -226,6 +235,7 @@
       audio.play("zap");
       pulse("confirm", current.haptics);
       const landOnGallery = current.seenMessage;
+      focusTarget = landOnGallery ? ".tb-cart" : ".tb-note-continue";
       setStack([landOnGallery ? { name: "gallery" } : { name: "note" }]);
       setFx("menu");
       commit((s) => {
@@ -239,6 +249,7 @@
       audio.play("startup");
       pulse("confirm", save.haptics);
       setFx("screen");
+      focusTarget = ".tb-boot-skip";
       setStack([{ name: "boot" }]);
     }
     function skipBoot() {
@@ -272,6 +283,7 @@
     function openCoins() {
       audio.play("press");
       buzz("selection");
+      hopper = { tick: 0, count: 0, drop: 0 };
       setCoinsOpen(true);
       commit((s) => visit(s, "coins"), false);
     }
@@ -279,13 +291,14 @@
       audio.unlock();
       audio.play("coin");
       buzz("coin");
-      setCoinTick((n) => n + 1);
+      const full = save.credits === 999;
+      settleCoins(full ? 0 : 1);
       commit((s) => ({
         ...s,
         credits: Math.min(999, s.credits + (s.credits >= 999 ? 0 : 1)),
         coinsInserted: s.coinsInserted + 1,
       }));
-      if (save.credits >= 999) {
+      if (full) {
         setToast({
           title: "Hopper full",
           detail: "The counter stops at 999. The door does not.",
@@ -298,7 +311,7 @@
       clearTimeout(pendingCoin);
       pendingCoin = setTimeout(() => audio.play("coin"), 120);
       buzz("coin");
-      setCoinTick((n) => n + 1);
+      settleCoins(Math.min(5, 999 - save.credits));
       commit((s) => ({
         ...s,
         credits: Math.min(999, s.credits + 5),
@@ -362,7 +375,10 @@
       }
     }
     function preview(game, name) {
-      if (name === "missing" && inspectCartridge(game).ok) return;
+      if (name === "missing") {
+        if (inspectCartridge(game).ok) return;
+        focusTarget = ".tb-slot-result h1";
+      }
       if (name === "over") audio.play("gameover");
       else if (name === "record") {
         audio.play("record");
@@ -634,7 +650,7 @@
                 : null,
               element(
                 "div",
-                { className: "tb-bezel" },
+                { className: "tb-bezel", "data-screen": screen.name },
                 element(
                   "div",
                   {
@@ -805,7 +821,7 @@
                   ? element(CoinSheet, {
                       credits: save.credits,
                       bypass: save.bypassCoins,
-                      tick: coinTick,
+                      hopper,
                       onInsert: insertCoin,
                       onDispense: dispense,
                       onBypass: (bypassCoins) =>
@@ -903,54 +919,93 @@
       );
     }
   }
+  function ChargeBoard({ charging = false }) {
+    return element(
+      "div",
+      { className: "tb-charge-board", "aria-hidden": "true" },
+      element("img", {
+        src: "art/charge-board.png",
+        width: 216,
+        height: 104,
+        alt: "",
+      }),
+      charging ? element("span", { className: "tb-board-scan" }) : null,
+      element(
+        "span",
+        { className: "tb-board-lamp" },
+        element("i", null),
+        charging ? "LIVE" : "STANDBY",
+      ),
+    );
+  }
+
   function PowerScreen({ onPower }) {
     return element(
       "div",
-      { className: "tb-hero" },
+      { className: "tb-hero tb-power" },
+      element(
+        "header",
+        { className: "tb-marquee" },
+        element("h1", null, "THUNDERBUCKET"),
+        element("p", null, "ARCADE"),
+      ),
+      element(ChargeBoard),
+      element(
+        "button",
+        {
+          type: "button",
+          className: "primary tb-power-switch",
+          onClick: onPower,
+        },
+        element("i", { "aria-hidden": "true" }),
+        "Power on",
+      ),
       element(
         "div",
-        { className: "tb-power-mark" },
-        element(Pixel, {
-          id: "bucket",
-          scale: 4,
-          label: "ThunderBucket emblem",
-        }),
+        { className: "tb-service-strip" },
+        element(Pixel, { id: "attendant", scale: 2, label: "" }),
+        element("p", { className: "tb-note" }, "JellyFangThunderBucket"),
       ),
-      element("h1", null, "THUNDERBUCKET"),
-      element("p", { className: "tb-lead" }, "ARCADE"),
-      element(
-        "p",
-        { className: "tb-note" },
-        "Phase I cabinet. Five slots. No cartridges yet.",
-      ),
-      element(
-        "div",
-        { className: "tb-actions" },
-        element(
-          "button",
-          { type: "button", className: "primary", onClick: onPower },
-          "Power on",
-        ),
-      ),
-      element("p", { className: "tb-note" }, "JellyFangThunderBucket"),
     );
   }
+
   function BootScreen({ onSkip }) {
     return element(
-      "button",
-      { type: "button", className: "tb-hero tb-plain", onClick: onSkip },
+      "div",
+      { className: "tb-hero tb-boot" },
+      element(
+        "h1",
+        { className: "tb-charge-title", "aria-label": "Charging" },
+        Array.from("CHARGING", (letter, index) =>
+          element(
+            "span",
+            {
+              key: index,
+              "aria-hidden": "true",
+              style: { animationDelay: `${index * 40}ms` },
+            },
+            letter,
+          ),
+        ),
+      ),
+      element(ChargeBoard, { charging: true }),
       element(
         "div",
-        { className: "tb-charge" },
-        element(Pixel, {
-          id: "bucket",
-          scale: 4,
-          label: "ThunderBucket charging",
-        }),
-        element("i", { "aria-hidden": "true" }),
+        { className: "tb-boot-bank", "aria-hidden": "true" },
+        ["Power", "Hopper", "Slots"].map((label, index) =>
+          element(
+            "span",
+            { key: label, style: { animationDelay: `${index * 340}ms` } },
+            element("i", null),
+            label,
+          ),
+        ),
       ),
-      element("h1", null, "CHARGING"),
-      element("p", { className: "tb-note" }, "Tap to skip"),
+      element(
+        "button",
+        { type: "button", className: "ghost tb-boot-skip", onClick: onSkip },
+        "Skip boot",
+      ),
     );
   }
   function NoteScreen({ onThanks }) {
@@ -974,7 +1029,11 @@
         { className: "tb-actions" },
         element(
           "button",
-          { type: "button", className: "primary", onClick: onThanks },
+          {
+            type: "button",
+            className: "primary tb-note-continue",
+            onClick: onThanks,
+          },
           "Thanks",
         ),
       ),
@@ -1323,6 +1382,17 @@
         { className: "tb-copy", htmlFor: "vol" },
         "Master ",
         Math.round(save.audio.master * 100),
+      ),
+      element(
+        "div",
+        { className: "tb-level-meter", "aria-hidden": "true" },
+        Array.from({ length: 12 }, (_, index) =>
+          element("i", {
+            key: index,
+            className:
+              index < Math.round(save.audio.master * 12) ? "is-lit" : "",
+          }),
+        ),
       ),
       element("input", {
         id: "vol",
@@ -1737,13 +1807,19 @@
   function MissingScreen({ game, onBack }) {
     return element(
       "div",
-      { className: "tb-hero" },
-      element(Pixel, {
-        id: game?.artwork ?? "bucket",
-        scale: 3,
-        label: game?.title ?? "Cartridge",
-      }),
-      element("h1", null, "Not installed"),
+      { className: "tb-hero tb-slot-result" },
+      element(
+        "div",
+        { className: "tb-pin-reader", "aria-hidden": "true" },
+        element(Pixel, { id: "attendant", scale: 3, label: "" }),
+        element(
+          "div",
+          { className: "tb-pin-row" },
+          Array.from({ length: 8 }, (_, index) => element("i", { key: index })),
+        ),
+        element("span", { className: "tb-pin-scan" }),
+      ),
+      element("h1", { tabindex: -1 }, "Not installed"),
       element(
         "p",
         { className: "tb-copy" },
@@ -1751,25 +1827,60 @@
         " is registered and empty.",
       ),
       element(
-        "p",
-        { className: "tb-note" },
-        "The cabinet checked the registry and stopped. No progress bar. No pretend match.",
-      ),
-      element(
-        "div",
-        { className: "tb-actions" },
-        element(
-          "button",
-          { type: "button", className: "primary", onClick: onBack },
-          "Back to the slot",
-        ),
+        "button",
+        { type: "button", className: "primary", onClick: onBack },
+        "Back to the slot",
       ),
     );
   }
+
+  const SPARK_ORDER = [7, 4, 11, 6, 9, 2, 12, 13, 5, 1, 10, 3, 14, 8, 0];
+
+  function HopperWindow({ tick, count, drop }) {
+    return element(
+      "div",
+      { className: "tb-slot", "aria-hidden": "true" },
+      element("div", { className: "tb-slot-mouth" }),
+      element(
+        "div",
+        { key: tick, className: "tb-hopper-event" },
+        Array.from({ length: drop }, (_, index) =>
+          element(
+            "span",
+            {
+              key: index,
+              className: "tb-coin-fall",
+              style: {
+                animationDelay: `${index * 48}ms`,
+                marginLeft: `${(index - (drop - 1) / 2) * 14}px`,
+              },
+            },
+            element(Pixel, { id: "coin", scale: 2, label: "" }),
+          ),
+        ),
+      ),
+      element(
+        "div",
+        { className: "tb-hopper-sparks" },
+        SPARK_ORDER.map((order) =>
+          element("i", {
+            key: order,
+            className: order < count ? "is-lit" : "",
+          }),
+        ),
+      ),
+      element(
+        "span",
+        { className: "tb-hopper-attendant" },
+        element(Pixel, { id: "attendant", scale: 2, label: "" }),
+      ),
+    );
+  }
+
   function CoinSheet({
     credits,
     bypass,
-    tick,
+    hopper,
     onInsert,
     onDispense,
     onBypass,
@@ -1777,25 +1888,23 @@
   }) {
     return element(
       "div",
-      { className: "tb-sheet", role: "dialog", "aria-label": "Coin door" },
-      element("h2", null, "Coin door"),
+      {
+        className: "tb-sheet",
+        role: "dialog",
+        "aria-labelledby": "tb-coin-title",
+      },
       element(
-        "div",
-        { className: "tb-slot", "aria-hidden": "true" },
-        element("div", { className: "mouth" }),
+        "header",
+        { className: "tb-coin-header" },
+        element("h2", { id: "tb-coin-title" }, "Coin door"),
         element(
-          "div",
-          { key: tick, className: "tb-coin-fall" },
-          element(Pixel, { id: "coin", scale: 2, label: "" }),
+          "output",
+          { className: "tb-hopper-count", "aria-label": "Credits" },
+          pad(credits),
         ),
       ),
-      element(
-        "p",
-        { className: "tb-copy" },
-        "Credits ",
-        pad(credits),
-        ". Complimentary. Always.",
-      ),
+      element(HopperWindow, hopper),
+      element("p", { className: "tb-copy" }, "Complimentary. Always."),
       element(
         "div",
         { className: "tb-grid-2" },
@@ -1811,19 +1920,23 @@
         ),
       ),
       element(
-        "button",
-        {
-          type: "button",
-          className: bypass ? "primary" : "ghost",
-          onClick: () => onBypass(!bypass),
-        },
-        "Bypass ",
-        bypass ? "on" : "off",
-      ),
-      element(
-        "button",
-        { type: "button", className: "ghost", onClick: onClose },
-        "Close door",
+        "div",
+        { className: "tb-grid-2" },
+        element(
+          "button",
+          {
+            type: "button",
+            className: bypass ? "primary" : "ghost",
+            onClick: () => onBypass(!bypass),
+          },
+          "Bypass ",
+          bypass ? "on" : "off",
+        ),
+        element(
+          "button",
+          { type: "button", className: "ghost", onClick: onClose },
+          "Close door",
+        ),
       ),
     );
   }
