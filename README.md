@@ -62,3 +62,5 @@ Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the
 For iPhone and iPad, open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The project builds the native cabinet app and embeds the Safari Web Extension. See the [Safari setup and device checks](docs/SAFARI.md).
 
 Run the cabinet unit tests with `node --test tests/arcade.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
+
+Try the [corner launcher](cabinet/launcher.html) on a static host. Tap the lightning bucket to toggle the arcade drawer. Choose its corner in **Gear → Launcher**.

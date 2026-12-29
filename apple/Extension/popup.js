@@ -12,7 +12,7 @@ drawer.addEventListener("click", async () => {
     if (tab?.id == null) throw new Error("No active tab");
     const [injection] = await extension.scripting.executeScript({
       target: { tabId: tab.id },
-      files: ["drawer.js"],
+      files: ["cabinet/launcher.js"],
     });
     if (injection?.result === false)
       throw new Error("The drawer did not start");

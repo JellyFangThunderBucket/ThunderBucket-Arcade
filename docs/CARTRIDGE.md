@@ -16,7 +16,7 @@ registerCartridge({
 });
 ```
 
-The registry accepts one installed implementation per slot. IDs use 1–48 lowercase letters, digits or hyphens. `inspectCartridge(id)` checks readiness without constructing a session. `loadCartridge(id, context)` returns a session or one of `missing`, `not-installed` and `busy`. One session can be active in a cabinet at a time. `releaseActive()` stops the session on close, minimize, and page or app backgrounding.
+The registry accepts one installed implementation per slot. IDs use 1–48 lowercase letters, digits or hyphens. `inspectCartridge(id)` checks readiness without constructing a session. `loadCartridge(id, context)` returns a session or one of `missing`, `not-installed` and `busy`. One session can be active in a cabinet at a time. `releaseActive()` stops the session on drawer close and page or app backgrounding.
 
 The cartridge context is the interface to cabinet services.
 

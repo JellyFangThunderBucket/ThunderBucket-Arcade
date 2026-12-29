@@ -22,7 +22,7 @@ struct ThunderBucketApp: App {
             .alert("Use ThunderBucket in Safari", isPresented: $showSafariHelp) {
                 Button("Done", role: .cancel) {}
             } message: {
-                Text("In Safari, open the page menu and choose Manage Extensions. Turn on ThunderBucket Arcade, then choose it from the page menu to open the drawer or cabinet.")
+                Text("In Safari, open the page menu and choose Manage Extensions. Turn on ThunderBucket Arcade, then choose Show launcher from its page menu. Tap the lightning bucket to open the arcade.")
             }
         }
     }
