@@ -1,8 +1,23 @@
-# ⚡ ThunderBucket Arcade
+<p align="center">
+  <img src="./logo.png" width="180" alt="ThunderBucket Arcade">
+</p>
 
-**A pocket arcade. An unnecessary amount of fun.**
+<h1 align="center">⚡ThunderBucket Arcade</h1>
 
-ThunderBucket Arcade is a lightweight, offline arcade built for Safari. Inspired by the golden age of arcade gaming, it brings original retro games, pixel graphics, synthesized sound effects, and personal high scores directly into your browser.
+<p align="center">
+  it’s a pocket arcade. acquire coins. We also supply the coins. Everything is free. Thanks for shopping. 
+</p>
+
+<p align="center">
+  <code>OFFLINE</code> ·
+  <code>ZERO DEPENDENCIES</code> ·
+  <code>FREE COINS</code>
+</p>
+
+
+I know what you’re thinking “but Mr. Jellyfang, sir nothing in life is free… “ right you are, my friend, except for now. Normally you are right, but right now here you are wrong. That is not the truth. I decided that my games would cost 1 coin and that I would make that coin and then give you the coin. 
+
+Just go play games, bro. Take a second. It’s all good. I know that last chapter was tough. But you made it. 
 
 ## Why?
 
