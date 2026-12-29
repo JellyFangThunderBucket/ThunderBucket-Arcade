@@ -5,6 +5,9 @@
   <p align="center">
   <img src="https://img.shields.io/badge/▶_Play-ARCADE-F3CF75?labelColor=23334D">
   <img src="https://img.shields.io/badge/Games-5-F3CF75?labelColor=23334D">
+    <a href="https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/latest/download/Arc-1.0.0.ipa">
+  <img src="https://img.shields.io/badge/iOS-IPA-F3CF75?labelColor=23334D&logo=apple&logoColor=white">
+</a>
   <img src="https://img.shields.io/badge/Coins-FREE-F3CF75?labelColor=23334D">
   <br>
   <img src="https://img.shields.io/badge/Offline-READY-A8BCD6?labelColor=23334D">
