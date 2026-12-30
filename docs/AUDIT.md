@@ -33,3 +33,11 @@ The audit used the uploaded release with all five playable cartridges. Its visua
 Verified all five launches, touch controls, pause/resume, end-run and durable scoreboards with mobile Chromium and Playwright WebKit. Portrait and landscape drawer checks covered 320×568 and 844×390 viewports. Tested complimentary zero-credit play, bypass, failed mounting without a charge, overlapping edits in two browser tabs, and backup export and restore in WebKit. A simulated extension API shared a save between a cross-origin drawer and a cabinet tab. WebKit also loaded a cartridge directly from a file with a simulated native save bridge. The Node suite covers engine behavior, maze reachability, save transactions, scores and stamps.
 
 WebKit results are browser-engine checks. iOS Safari’s extension permissions, the native WKWebView file bridge, signing, installation, and physical-device audio and haptics require the [device checklist](SAFARI.md).
+
+## Fighting 31 integration
+
+Fighting 31 was added as the sixth cartridge from the supplied catalog entry, cartridge script, cabinet control labels, and bomb artwork. The existing five games, cabinet chrome, save schema, and zero-dependency static cabinet were left in place.
+
+`node --test tests/*.test.mjs` covers the six-slot catalog, the supplied 12-wide bomb mark, shared cartridge lifecycle, a scripted bilge clear into the engine room, and the earlier Jelly Escape maze check. Chromium checks covered boot, the six-cartridge gallery, Fighting 31 launch, LIGHT / TOSS, pause/resume, end-run, a scoring toss that saved a local record, Bucket Panic launch, scores, stamps, Gear, and the corner launcher on desktop and a 390×844 portrait viewport.
+
+A Chromium 844×390 landscape check launched Fighting 31 with LIGHT / TOSS and no horizontal overflow. WebKit, iOS packaging, Safari extension permissions, native WKWebView, signing, installation, and physical-device audio and haptics were not retested for this cartridge.

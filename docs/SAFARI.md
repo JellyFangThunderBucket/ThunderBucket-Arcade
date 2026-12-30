@@ -4,7 +4,7 @@ The Xcode project contains the `ThunderBucketArcade` iOS app target and its embe
 
 ## Build an IPA without local Xcode
 
-Open **Actions → Build iOS IPA → Run workflow** on the branch containing this project. The macOS runner runs the cabinet tests, compiles the iOS Simulator scheme, and builds the arm64 device app plus its embedded Safari extension. Download the **ThunderBucketArcade-unsigned** artifact containing the IPA and its SHA-256 checksum. The build checks that both bundles target real devices and include the cabinet, all five games, and the extension resources.
+Open **Actions → Build iOS IPA → Run workflow** on the branch containing this project. The macOS runner runs the cabinet tests, compiles the iOS Simulator scheme, and builds the arm64 device app plus its embedded Safari extension. Download the **ThunderBucketArcade-unsigned** artifact containing the IPA and its SHA-256 checksum. The build checks that both bundles target real devices and include the cabinet, all six games, and the extension resources.
 
 On a Mac, run `./scripts/build-ipa.sh` to make the same unsigned IPA in `build/`. Verify the downloaded ZIP’s extracted IPA with `shasum -a 256 -c ThunderBucketArcade.ipa.sha256` from the directory containing both files.
 

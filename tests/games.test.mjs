@@ -8,6 +8,7 @@ import "../cabinet/games/thunder-squadron.js";
 import "../cabinet/games/brickfang.js";
 import "../cabinet/games/jelly-escape.js";
 import "../cabinet/games/timber-trouble.js";
+import "../cabinet/games/fighting-31.js";
 const A=globalThis.ThunderBucket;
 class Node {
   constructor(tag){this.tag=tag;this.children=[];this.events=new Map();this.textContent="";this.hidden=false;}
@@ -22,7 +23,7 @@ class Node {
   matches(){return false;}
   getContext(){return {fillRect(...args){assert.ok(args.every(Number.isFinite));},fillText(s,x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}};}
 }
-test("all five modules register, render, accept input, score safely, finish, and clean up",()=>{
+test("all six modules register, render, accept input, score safely, finish, and clean up",()=>{
   let seed=23681;
   const originalRandom=Math.random;
   Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -110,6 +111,56 @@ test("Jelly Escape generates reachable keys and can clear a maze by following ro
     assert.equal(stage,2);assert.ok(score>=375);assert.ok(damages<3);
     console.log("Jelly Escape maze cleared", {score,damages,awards});
   }finally{A.makeGame=originalMake;Math.random=originalRandom;}
+});
+
+test("Fighting 31 can clear the bilge and climb to the engine room",()=>{
+  const originalMake=A.makeGame;
+  let stage=1, score=0, damages=0, awards=[], player=null, wrecks=[], texts=[];
+  const api={...A.gameMath,held:new Set(),ptr:{x:112,y:128,down:false},action:false,
+    get stage(){return stage;},get score(){return score;},
+    rect(x,y,w,h){if(w===20&&h===7&&y===218)wrecks.push(x+10);},
+    sprite(rows,x){if(rows[0]==="o....o...."||rows[0]==="....o....o")player=x+10;},
+    text(s){texts.push(String(s));},bg(){},sound(){},notice(){},
+    add(n){score+=n;},damage(){damages++;},next(){stage++;},award(id){awards.push(id);},finish(){}
+  };
+  A.makeGame=(factory)=>factory(api);
+  function read(){wrecks=[];texts=[];player=null;api.action=false;model.draw();}
+  function tap(){api.action=true;model.step(1/60);api.action=false;}
+  try{
+    var model=A.inspectCartridge("fighting-31").cartridge.create({reducedMotion:true});
+    read();
+    assert.deepEqual(wrecks,[90,150,195]);
+    assert.ok(texts.includes("THE BILGE"));
+    let phase="seek",hold=0;
+    for(let i=0;i<60*50&&stage===1;i++){
+      read();
+      const target=wrecks[0];
+      if(target==null){api.held=new Set();model.step(1/60);continue;}
+      const stand=target-28;
+      if(phase==="seek"){
+        api.held=new Set();
+        if(player<stand-4)api.held.add("right");
+        else if(player>stand+4)api.held.add("left");
+        if(player!=null&&Math.abs(player-stand)<6){api.held=new Set(["right"]);tap();phase="cook";hold=0;continue;}
+        model.step(1/60);
+      }else if(phase==="cook"){
+        api.held=new Set();hold++;
+        if(hold>140){tap();phase="wait";hold=0;continue;}
+        model.step(1/60);
+      }else{
+        api.held=new Set();hold++;
+        if(hold>50)phase="seek";
+        model.step(1/60);
+      }
+    }
+    assert.equal(stage,2);
+    assert.equal(damages,0);
+    assert.ok(score>=600);
+    assert.ok(awards.includes("fighting-31-fuel"));
+    read();
+    assert.ok(texts.includes("ENGINE ROOM"));
+    console.log("Fighting 31 bilge cleared",{score,damages,awards});
+  }finally{A.makeGame=originalMake;}
 });
 
 test("quick directional taps are consumed once and blur cancels pending moves", () => {
