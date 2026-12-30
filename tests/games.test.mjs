@@ -164,3 +164,72 @@ test("quick directional taps are consumed once and blur cancels pending moves", 
     delete globalThis.cancelAnimationFrame;
   }
 });
+
+test("the handheld pad and right thumb buttons keep independent contacts", () => {
+  const callbacks = new Map();
+  const samples = [];
+  let id = 0, time = 0;
+  globalThis.requestAnimationFrame = callback => {
+    callbacks.set(++id, callback);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = handle => callbacks.delete(handle);
+  globalThis.document = { createElement: tag => new Node(tag) };
+  globalThis.window = new Node("window");
+  const frame = () => {
+    time += 1000 / 60 + .001;
+    const batch = [...callbacks.values()];
+    callbacks.clear();
+    for (const callback of batch) callback(time);
+  };
+  const session = A.makeGame(api => ({
+    draw() {},
+    step() { samples.push([...api.held]); },
+  }), { title: "Handheld input test", controls: "flight", audio: { play() {} }, scoring: {} });
+
+  try {
+    const host = new Node("host");
+    session.mount(host);
+    session.start();
+    frame();
+    const [pad, thumb] = host.children[2].children;
+    const [up, down] = thumb.children;
+    pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 132, height: 132 });
+    pad.emit("pointerdown", { pointerId: 1, clientX: 22, clientY: 66 });
+    up.emit("pointerdown", { pointerId: 2 });
+    frame();
+    assert.deepEqual(samples.at(-1), ["left", "up"]);
+
+    // Sliding onto Up retains it when the other thumb releases its Up button.
+    pad.emit("pointermove", { pointerId: 1, clientX: 66, clientY: 22 });
+    up.emit("lostpointercapture", { pointerId: 2 });
+    frame();
+    assert.deepEqual(samples.at(-1), ["up"]);
+    pad.emit("pointerup", { pointerId: 1 });
+    frame();
+    assert.deepEqual(samples.at(-1), []);
+
+    // One thumb can hold the same direction as an arrow key.
+    down.emit("pointerdown", { pointerId: 3 });
+    window.emit("keydown", { key: "ArrowDown" });
+    down.emit("pointercancel", { pointerId: 3 });
+    frame();
+    assert.deepEqual(samples.at(-1), ["down"]);
+    window.emit("keyup", { key: "ArrowDown" });
+    frame();
+    assert.deepEqual(samples.at(-1), []);
+
+    pad.emit("pointerdown", { pointerId: 4, clientX: 110, clientY: 66 });
+    session.pause();
+    session.resume();
+    frame();
+    frame();
+    assert.deepEqual(samples.at(-1), []);
+  } finally {
+    session.stop();
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  }
+});
