@@ -67,6 +67,10 @@
       pendingWrites = 0;
     const gameScripts = new Map();
     const settings = {
+      "fighting-31": {
+        actionLabel: "LIGHT / TOSS",
+        hint: "Drag to run. Tap to light, tap again to toss. Don't hold it too long.",
+      },
       "bucket-panic": {
         actionLabel: "BANK",
         hint: "Drag to catch gold bolts and stars. Avoid red shards. BANK at 8 charges.",
@@ -1273,12 +1277,12 @@
     return element(
       "div",
       { className: "tb-stack" },
-      element("p", { className: "tb-kicker" }, "FIVE SLOTS"),
+      element("p", { className: "tb-kicker" }, "SIX SLOTS"),
       element("h1", null, "Pick a cartridge"),
       element(
         "p",
         { className: "tb-copy" },
-        "Five original games. Free coins. Personal bests.",
+        "Six original games. Free coins. Personal bests.",
       ),
       CARTRIDGES.map((game, index) =>
         element(
@@ -1806,7 +1810,7 @@
       element(
         "p",
         { className: "tb-copy" },
-        "ThunderBucket Arcade 1.0.0. Five original cartridges. Made by JellyFangThunderBucket. EST. 1990.",
+        "ThunderBucket Arcade 1.0.0. Six original cartridges. Made by JellyFangThunderBucket. EST. 1990.",
       ),
       element(
         "p",

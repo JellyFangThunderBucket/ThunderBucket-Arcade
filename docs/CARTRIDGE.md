@@ -1,6 +1,6 @@
 # Cartridge contract
 
-The five cartridges are listed in `cabinet/catalog.js`. The cabinet loads the matching script from `cabinet/games/` on first play; no remote requests or installation are needed.
+The six cartridges are listed in `cabinet/catalog.js`. The cabinet loads the matching script from `cabinet/games/` on first play; no remote requests or installation are needed.
 
 ```js
 const A = globalThis.ThunderBucket;

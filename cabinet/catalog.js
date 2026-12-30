@@ -176,6 +176,32 @@
         },
       ],
     },
+    {
+      id: "fighting-31",
+      version: "1.0.0",
+      title: "Fighting 31",
+      tagline: "One cat. One deck. Short fuse.",
+      description:
+        "A storm has cut the power and a jet is coming home. Fight up eight decks, from the bilge to the flight deck, and clear the way.",
+      artwork: "fighting31",
+      installed: true,
+      players: "1",
+      controls: [
+        { action: "Run", input: "Drag or left / right" },
+        { action: "Light", input: "Tap LIGHT / TOSS" },
+        { action: "Toss", input: "Tap again, facing the target" },
+      ],
+      scoring: [
+        "Hold longer before the toss for a stronger blast. Hold too long and it costs a life.",
+        "Wreckage, gulls and forklifts score; spare fuel is bonus.",
+        "Your own blast can launch you over obstacles.",
+      ],
+      achievements: [
+        { id: "fighting-31-nerve", title: "Cold Nerve", detail: "Clear wreckage with a last-moment toss." },
+        { id: "fighting-31-fuel", title: "Fuel to Spare", detail: "Clear a deck with half a tank." },
+        { id: "fighting-31-home", title: "Good Cat", detail: "Bring the jet home." },
+      ],
+    },
   ];
   const CABINET_ACHIEVEMENTS = [
     {

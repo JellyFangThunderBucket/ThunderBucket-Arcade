@@ -45,7 +45,10 @@ describe("sprites", () => {
   it("keeps every row on the grid and inside the palette", () => {
     for (const [name, rows] of Object.entries(ART)) {
       const width = rows[0]?.length ?? 0;
-      assert.ok(width === 16 || width === 32, name);
+      assert.ok(
+        width === 12 || width === 16 || width === 32,
+        name,
+      );
       for (const row of rows) {
         assert.equal(row.length, width, name);
         for (const cell of row) {
@@ -57,10 +60,10 @@ describe("sprites", () => {
 });
 
 describe("catalog", () => {
-  it("registers five released cartridge slots with unique ids", () => {
-    assert.equal(CARTRIDGES.length, 5);
+  it("registers six released cartridge slots with unique ids", () => {
+    assert.equal(CARTRIDGES.length, 6);
     const ids = new Set(CARTRIDGES.map((game) => game.id));
-    assert.equal(ids.size, 5);
+    assert.equal(ids.size, 6);
     assert.ok(CARTRIDGES.every((game) => game.installed === true));
     const stamps = CARTRIDGES.flatMap((game) =>
       game.achievements.map((item) => item.id),
