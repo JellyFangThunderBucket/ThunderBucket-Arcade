@@ -15,7 +15,7 @@
     {name:"FLIGHT DECK",tip:"THAT IS HIS DECK. TAKE IT.",bg:"#111a30",floor:"#3f4757",fuel:75,w:[],boss:"gull",hp:6,wind:1},
   ];
   const cat=["o....o....","oo..oo....","oooooo....","onoono....","oowwoo...o",".yyyy....o",".yyyyoooo.",".oooooo...",".o....o..."];
-  let L,x,y,vx,vy,face,t=0,time,inv,fuel,wrecks,bomb,blasts,crates,boss,clear,end=0,done=false,press=true,shake=0;
+  let L,x,y,vx,vy,face,t=0,time,inv,fuel,wrecks,bomb,blasts,crates,boss,clear,end=0,cleared=false,press=true,shake=0;
   function load(){
     L=LEVELS[Math.min(a.stage,8)-1];
     x=24;y=DECK;vx=vy=time=clear=0;face=1;inv=2;fuel=L.fuel;bomb=null;blasts=[];crates=[];
@@ -44,9 +44,13 @@
   function step(dt){
     t+=dt;shake=Math.max(0,shake-dt);
     const fresh=a.action||(a.ptr.down&&!press);press=a.ptr.down;
-    if(end){end+=dt;if(end>10&&fresh&&!done){done=true;a.finish();}return;}
+    if(end){
+      end+=dt;
+      if(end>12||(end>10&&fresh))a.finish();
+      return;
+    }
     for(const q of blasts)q.t-=dt;blasts=blasts.filter(q=>q.t>0);
-    if(clear){clear+=dt;if(clear>2){if(a.stage>=8){end=.01;a.award("fighting-31-home");}else{a.next();load();}}return;}
+    if(clear){clear+=dt;if(clear>2){if(cleared){end=.01;}else{a.next();load();}}return;}
     time+=dt;inv=Math.max(0,inv-dt);
     const speed=L.water?78:108,ox=x;
     let want=(+a.held.has("right")-+a.held.has("left"))*speed;
@@ -85,7 +89,17 @@
         if(e.type==="gull"){const dive=Math.max(0,Math.sin(time*1.6*rage));e.y=70+dive*(DECK-80);}
         if(Math.abs(e.x-x)<14&&Math.abs((e.type==="gull"?e.y:DECK-9)-(y-9))<12)hurt();}
     }
-    if(!wrecks.length&&!boss){clear=.01;bomb=null;a.add(200+Math.floor(fuel)*5);if(fuel>=L.fuel/2)a.award("fighting-31-fuel");a.notice(a.stage>=8?"DECK IS CLEAR":"HATCH OPEN. CLIMB!");a.sound("bonus");return;}
+    if(!wrecks.length&&!boss){
+      clear=.01;
+      bomb=null;
+      cleared=a.stage===LEVELS.length;
+      a.add(200+Math.floor(fuel)*5);
+      if(fuel>=L.fuel/2)a.award("fighting-31-fuel");
+      if(cleared)a.award("fighting-31-home");
+      a.notice(cleared?"DECK IS CLEAR":"HATCH OPEN. CLIMB!");
+      a.sound("bonus");
+      return;
+    }
     fuel-=dt;if(fuel<=0){a.damage();fuel=L.fuel;inv=2;a.notice("WAVE OFF! GO AGAIN");}
   }
   const drawCat=(cx,cy,flip)=>sprite(flip?cat.map(r=>[...r].reverse().join("")):cat,Math.round(cx-10),Math.round(cy-18),2,{o:"#d9853f",n:P.navy,w:P.cream,y:P.gold});
@@ -100,7 +114,7 @@
     if(end<6.8)drawCat(60,DECK-9,false);
     else{rect(47,DECK-19,24,10,"#d9853f");rect(44,DECK-23,11,10,"#d9853f");rect(45,DECK-26,3,3,"#d9853f");rect(52,DECK-26,3,3,"#d9853f");rect(47,DECK-18,4,1,P.navy);text("z",66+Math.sin(t)*3,DECK-32,P.cream,9);}
     if(end>8.5){bombArt(38,DECK-14,true);text("ssss",30,DECK-32,P.gold,8,"center");}
-    if(end>10){text("FIGHTING 31",W/2,70,P.gold,16,"center");if(Math.floor(t*2)%2||ctx.reducedMotion)text("PRESS START",W/2,94,P.cream,10,"center");}
+    if(end>10){text("FIGHTING 31",W/2,70,P.gold,16,"center");if(Math.floor(t*2)%2||ctx.reducedMotion)text("TAP TO CONTINUE",W/2,94,P.cream,10,"center");}
   }
   function draw(){
     if(end){ending();return;}
@@ -127,6 +141,6 @@
     if(boss){text(boss.type==="gull"?"SEAGULL":"FORKLIFT",5,29,P.cream,8);for(let i=0;i<boss.hp;i++)rect(58+i*9,23,7,5,P.red);}
     if(time<3.5&&!clear){text(L.name,W/2,45,P.gold,12,"center");text(L.tip,W/2,59,P.cream,8,"center");if(n===1)text("TAP TO LIGHT, TAP TO TOSS",W/2,73,P.cream,8,"center");}
   }
-  return {step,draw};
+  return {step,draw,get cleared(){return cleared;}};
  },ctx);}});
 })();

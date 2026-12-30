@@ -449,6 +449,9 @@
       get finished() {
         return finished;
       },
+      get cleared() {
+        return model.cleared === true;
+      },
     };
   }
   Object.assign(A, { makeGame, gameMath: { W, H, P, clamp, random, hit } });

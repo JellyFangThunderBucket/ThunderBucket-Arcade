@@ -163,6 +163,68 @@ test("Fighting 31 can clear the bilge and climb to the engine room",()=>{
   }finally{A.makeGame=originalMake;}
 });
 
+test("Fighting 31 marks the last deck as cleared and finishes the ending with or without input", () => {
+  const create = A.inspectCartridge("fighting-31").cartridge.create;
+  const originalMake = A.makeGame;
+  try {
+    for (const continueEarly of [false, true]) {
+      let frame = 0, gullX, finishingFrame, promptFrame;
+      let score = 0, damage = 0, finishes = 0;
+      const awards = [];
+      const api = {
+        ...A.gameMath,
+        stage: 8,
+        held: new Set(),
+        ptr: { x: 112, down: true },
+        action: false,
+        rect(x, _y, w, h) { if (w === 18 && h === 9) gullX = x + 9; },
+        text(text) { if (text === "TAP TO CONTINUE") promptFrame ??= frame; },
+        bg() {}, sound() {}, notice() {}, sprite() {},
+        add(points) { score += points; },
+        damage() { damage++; },
+        award(stamp) { awards.push(stamp); },
+        finish() { finishes++; finishingFrame = frame; },
+      };
+      A.makeGame = factory => factory(api);
+      const model = create({ reducedMotion: true });
+      assert.equal(model.cleared, false);
+      let phase = "light", started = 0;
+      // Follow the gull's position and play the final deck at the normal tick rate.
+      while (frame < 60 * 60 && !finishes) {
+        gullX = undefined;
+        model.draw();
+        api.action = false;
+        if (model.cleared) {
+          assert.ok(awards.includes("fighting-31-home"));
+          if (promptFrame != null && continueEarly) api.action = true;
+        } else {
+          api.ptr.x = Math.max(20, Math.min(204, (gullX ?? 112) - 28));
+          const elapsed = (frame - started) / 60;
+          if (phase === "light" || (phase === "toss" && elapsed > 2.3)) {
+            api.action = true;
+            phase = phase === "light" ? "toss" : "wait";
+            started = frame + 1;
+          } else if (phase === "wait" && elapsed > 1.03) {
+            phase = "light";
+            continue;
+          }
+        }
+        model.step(1 / 60);
+        frame++;
+      }
+      assert.equal(finishes, 1);
+      assert.equal(model.cleared, true);
+      assert.ok(promptFrame != null);
+      assert.equal(finishingFrame === promptFrame, continueEarly);
+      assert.equal(awards.filter(stamp => stamp === "fighting-31-home").length, 1);
+      assert.ok(score >= 1000);
+      assert.ok(damage < 3);
+    }
+  } finally {
+    A.makeGame = originalMake;
+  }
+});
+
 test("quick directional taps are consumed once and blur cancels pending moves", () => {
   const callbacks = new Map();
   let id = 0, time = 0, moves = 0;

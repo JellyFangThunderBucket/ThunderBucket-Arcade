@@ -257,6 +257,7 @@
     function finishRun(score, { announce = true } = {}) {
       const run = activeRun;
       if (!run) return;
+      const cleared = run.session.cleared;
       activeRun = null;
       releaseActive();
       audio.stop();
@@ -267,11 +268,11 @@
       const at = Date.now();
       setSave((s) => Arcade.submitScore(s, run.id, score, initials, at).save);
       const record = score > run.best && score > 0;
-      setStack([{ name: "result", game: run.id, score, record }]);
+      setStack([{ name: "result", game: run.id, score, record, cleared }]);
       setFx("over");
       if (announce) {
-        audio.play(record ? "record" : "gameover");
-        if (record) {
+        audio.play(record || cleared ? "record" : "gameover");
+        if (record || cleared) {
           buzz("record");
           if (save.animations && !reduced) setLightning(true);
         }
@@ -1836,15 +1837,24 @@
     );
   }
   function ResultScreen({ game, screen, best, saveNotice, onPlay, onMenu }) {
+    const success = screen.cleared || screen.record;
+    const title = screen.cleared
+      ? "MISSION COMPLETE"
+      : screen.record
+        ? "NEW RECORD!"
+        : "GAME OVER";
     return element(
       "div",
       { className: "tb-hero tb-result" },
       element(Pixel, {
-        id: screen.record ? "fang" : "skull",
+        id: success ? "fang" : "skull",
         scale: 4,
-        label: screen.record ? "ThunderFang" : "Innocent skull",
+        label: success ? "ThunderFang" : "Innocent skull",
       }),
-      element("h1", null, screen.record ? "NEW RECORD!" : "GAME OVER"),
+      element("h1", null, title),
+      screen.cleared && screen.record
+        ? element("p", { className: "tb-note" }, "NEW RECORD!")
+        : null,
       element("p", { className: "tb-copy" }, game.title),
       element(
         "div",
