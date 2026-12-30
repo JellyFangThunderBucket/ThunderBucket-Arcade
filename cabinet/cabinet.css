@@ -1156,7 +1156,9 @@
 .tb-game-overlay[hidden] { display:none; }
 .tb-controls { flex:none;display:flex;gap:7px; }
 .tb .tb-game-key { flex:1; padding:6px 3px; min-width:0; min-height:48px; touch-action:none; user-select:none; font-size:9px; }
-.tb .tb-controls.maze .tb-game-key { font-size:13px; }
+.tb .tb-controls.directions .tb-game-key { font-size:13px; }
+.tb .tb-controls.action-only .tb-game-key { font-size: 14px; background: var(--accent); color: var(--on-accent); }
+.tb .tb-controls.directions .tb-game-key:last-child:nth-child(5) { font-size: 9px; min-width: 49px; }
 .tb-game-actions { display:flex; gap:7px; }
 .tb .tb-game-actions button {flex:1; min-height:38px; padding:4px; font-size:8px;}
 .tb .tb-game-hint { font: 11px/1.3 ui-monospace,monospace; min-height:14px; }
@@ -1188,19 +1190,4 @@
   .tb .tb-game-key { min-height: 44px; }
   .tb .tb-game-hint { font-size: 10px; line-height: 1.2; }
   .tb:has(.tb-bezel[data-screen="playing"]) .tb-toast { width: calc(52% - 10px); }
-}
-
-/* Fighting 31 scales its own viewport to the space inside the existing cabinet. */
-.tb-platformer-canvas { object-fit: fill; aspect-ratio: auto; }
-.tb-controls.platformer {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(46px, 1.19fr);
-  gap: 4px;
-}
-.tb .platformer .tb-game-key { min-height: 48px; font-size: 8px; }
-.tb .platformer .tb-game-key:nth-child(-n+4) { font-size: 12px; }
-.tb .platformer .tb-game-key:last-child { background: var(--accent); color: var(--on-accent); }
-@media (orientation: landscape) and (max-height: 550px) {
-  .tb-controls.platformer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tb .platformer .tb-game-key { min-height: 44px; }
 }
