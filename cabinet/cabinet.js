@@ -68,8 +68,11 @@
     const gameScripts = new Map();
     const settings = {
       "fighting-31": {
+        controls: "platformer",
+        startingLives: 9,
+        resources: ["fighting-31-decks", "fighting-31-art"],
         actionLabel: "LIGHT / TOSS",
-        hint: "Drag to run. Tap to light, tap again to toss. Don't hold it too long.",
+        hint: "Arrows to move and climb · Space to jump · Down + jump drops · X lights or tosses",
       },
       "bucket-panic": {
         actionLabel: "BANK",
@@ -96,23 +99,30 @@
       if (inspectCartridge(id).ok) return Promise.resolve();
       if (!Object.hasOwn(settings, id))
         return Promise.reject(new Error("Unknown cartridge"));
-      if (!gameScripts.has(id)) {
-        const promise = new Promise((resolve, reject) => {
+
+      function loadScript(name) {
+        return new Promise((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = "games/" + id + ".js";
-          script.onload = () => {
-            if (inspectCartridge(id).ok) resolve();
-            else {
-              script.remove();
-              reject(new Error("Cartridge did not register"));
-            }
-          };
+          script.src = "games/" + name + ".js";
+          script.onload = () => resolve(script);
           script.onerror = () => {
             script.remove();
             reject(new Error("Cartridge did not load"));
           };
           document.head.append(script);
-        }).catch((error) => {
+        });
+      }
+
+      if (!gameScripts.has(id)) {
+        const promise = (async () => {
+          for (const resource of settings[id].resources ?? [])
+            await loadScript(resource);
+          const script = await loadScript(id);
+          if (!inspectCartridge(id).ok) {
+            script.remove();
+            throw new Error("Cartridge did not register");
+          }
+        })().catch((error) => {
           gameScripts.delete(id);
           throw error;
         });

@@ -9,6 +9,18 @@
     bounce: {channel:"events", steps:[{f:260,d:.035,type:"triangle",g:.17,slide:480}]},
     jump: {channel:"events", steps:[{f:180,d:.1,type:"square",g:.1,slide:490}]},
     stage: {channel:"events", steps:[{f:520,d:.06,type:"square",g:.15},{f:760,d:.09,type:"triangle",g:.16}]},
+    "f31-blast-light": {
+      channel: "events",
+      steps: [{ noise: true, d: .12, g: .27, wait: -.085 }, { f: 124, slide: 47, d: .21, type: "triangle", g: .26 }],
+    },
+    "f31-blast": {
+      channel: "events",
+      steps: [{ noise: true, d: .19, g: .42, wait: -.16 }, { f: 108, slide: 41, d: .34, type: "triangle", g: .40, wait: -.24 }, { noise: true, d: .22, g: .14 }],
+    },
+    "f31-blast-heavy": {
+      channel: "events",
+      steps: [{ noise: true, d: .23, g: .48, wait: -.206 }, { f: 94, slide: 40, d: .44, type: "triangle", g: .48, wait: -.33 }, { noise: true, d: .34, g: .21, wait: -.18 }, { f: 52, slide: 40, d: .22, type: "sine", g: .11 }],
+    },
     startup: {
       channel: "events",
       steps: [

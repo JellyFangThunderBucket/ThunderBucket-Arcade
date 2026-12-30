@@ -1189,3 +1189,18 @@
   .tb .tb-game-hint { font-size: 10px; line-height: 1.2; }
   .tb:has(.tb-bezel[data-screen="playing"]) .tb-toast { width: calc(52% - 10px); }
 }
+
+/* Fighting 31 scales its own viewport to the space inside the existing cabinet. */
+.tb-platformer-canvas { object-fit: fill; aspect-ratio: auto; }
+.tb-controls.platformer {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(46px, 1.19fr);
+  gap: 4px;
+}
+.tb .platformer .tb-game-key { min-height: 48px; font-size: 8px; }
+.tb .platformer .tb-game-key:nth-child(-n+4) { font-size: 12px; }
+.tb .platformer .tb-game-key:last-child { background: var(--accent); color: var(--on-accent); }
+@media (orientation: landscape) and (max-height: 550px) {
+  .tb-controls.platformer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tb .platformer .tb-game-key { min-height: 44px; }
+}

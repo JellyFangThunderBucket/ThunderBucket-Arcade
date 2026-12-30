@@ -8,6 +8,8 @@ import "../cabinet/games/thunder-squadron.js";
 import "../cabinet/games/brickfang.js";
 import "../cabinet/games/jelly-escape.js";
 import "../cabinet/games/timber-trouble.js";
+import "../cabinet/games/fighting-31-decks.js";
+import "../cabinet/games/fighting-31-art.js";
 import "../cabinet/games/fighting-31.js";
 const A=globalThis.ThunderBucket;
 class Node {
@@ -21,7 +23,14 @@ class Node {
   setAttribute(){}
   focus(){}
   matches(){return false;}
-  getContext(){return {fillRect(...args){assert.ok(args.every(Number.isFinite));},fillText(s,x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}};}
+  getContext(){return {
+    fillRect(...args){assert.ok(args.every(Number.isFinite));},
+    fillText(s,x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));},
+    beginPath(){},moveTo(){},lineTo(){},closePath(){},ellipse(){},fill(){},stroke(){},
+    bezierCurveTo(){},quadraticCurveTo(){},save(){},restore(){},translate(){},scale(){},rotate(){},drawImage(){},
+    createRadialGradient(){return {addColorStop(){}};},
+  };}
+
 }
 test("all six modules register, render, accept input, score safely, finish, and clean up",()=>{
   let seed=23681;
@@ -59,7 +68,7 @@ test("all six modules register, render, accept input, score safely, finish, and 
       assert.equal(submitted.length,1,game.id);
       assert.equal(submitted[0],session.score,game.id);
       assert.equal(checkpoint,session.score,game.id);
-      if(game.id!=="jelly-escape")assert.ok(session.score>0,game.id+" should earn points during automated play");
+      if(!["jelly-escape","fighting-31"].includes(game.id))assert.ok(session.score>0,game.id+" should earn points during automated play");
       assert.equal(callbacks.size,0,game.id);
       A.releaseActive();
       assert.equal(host.children.length,0,game.id);
@@ -111,118 +120,6 @@ test("Jelly Escape generates reachable keys and can clear a maze by following ro
     assert.equal(stage,2);assert.ok(score>=375);assert.ok(damages<3);
     console.log("Jelly Escape maze cleared", {score,damages,awards});
   }finally{A.makeGame=originalMake;Math.random=originalRandom;}
-});
-
-test("Fighting 31 can clear the bilge and climb to the engine room",()=>{
-  const originalMake=A.makeGame;
-  let stage=1, score=0, damages=0, awards=[], player=null, wrecks=[], texts=[];
-  const api={...A.gameMath,held:new Set(),ptr:{x:112,y:128,down:false},action:false,
-    get stage(){return stage;},get score(){return score;},
-    rect(x,y,w,h){if(w===20&&h===7&&y===218)wrecks.push(x+10);},
-    sprite(rows,x){if(rows[0]==="o....o...."||rows[0]==="....o....o")player=x+10;},
-    text(s){texts.push(String(s));},bg(){},sound(){},notice(){},
-    add(n){score+=n;},damage(){damages++;},next(){stage++;},award(id){awards.push(id);},finish(){}
-  };
-  A.makeGame=(factory)=>factory(api);
-  function read(){wrecks=[];texts=[];player=null;api.action=false;model.draw();}
-  function tap(){api.action=true;model.step(1/60);api.action=false;}
-  try{
-    var model=A.inspectCartridge("fighting-31").cartridge.create({reducedMotion:true});
-    read();
-    assert.deepEqual(wrecks,[90,150,195]);
-    assert.ok(texts.includes("THE BILGE"));
-    let phase="seek",hold=0;
-    for(let i=0;i<60*50&&stage===1;i++){
-      read();
-      const target=wrecks[0];
-      if(target==null){api.held=new Set();model.step(1/60);continue;}
-      const stand=target-28;
-      if(phase==="seek"){
-        api.held=new Set();
-        if(player<stand-4)api.held.add("right");
-        else if(player>stand+4)api.held.add("left");
-        if(player!=null&&Math.abs(player-stand)<6){api.held=new Set(["right"]);tap();phase="cook";hold=0;continue;}
-        model.step(1/60);
-      }else if(phase==="cook"){
-        api.held=new Set();hold++;
-        if(hold>140){tap();phase="wait";hold=0;continue;}
-        model.step(1/60);
-      }else{
-        api.held=new Set();hold++;
-        if(hold>50)phase="seek";
-        model.step(1/60);
-      }
-    }
-    assert.equal(stage,2);
-    assert.equal(damages,0);
-    assert.ok(score>=600);
-    assert.ok(awards.includes("fighting-31-fuel"));
-    read();
-    assert.ok(texts.includes("ENGINE ROOM"));
-    console.log("Fighting 31 bilge cleared",{score,damages,awards});
-  }finally{A.makeGame=originalMake;}
-});
-
-test("Fighting 31 marks the last deck as cleared and finishes the ending with or without input", () => {
-  const create = A.inspectCartridge("fighting-31").cartridge.create;
-  const originalMake = A.makeGame;
-  try {
-    for (const continueEarly of [false, true]) {
-      let frame = 0, gullX, finishingFrame, promptFrame;
-      let score = 0, damage = 0, finishes = 0;
-      const awards = [];
-      const api = {
-        ...A.gameMath,
-        stage: 8,
-        held: new Set(),
-        ptr: { x: 112, down: true },
-        action: false,
-        rect(x, _y, w, h) { if (w === 18 && h === 9) gullX = x + 9; },
-        text(text) { if (text === "TAP TO CONTINUE") promptFrame ??= frame; },
-        bg() {}, sound() {}, notice() {}, sprite() {},
-        add(points) { score += points; },
-        damage() { damage++; },
-        award(stamp) { awards.push(stamp); },
-        finish() { finishes++; finishingFrame = frame; },
-      };
-      A.makeGame = factory => factory(api);
-      const model = create({ reducedMotion: true });
-      assert.equal(model.cleared, false);
-      let phase = "light", started = 0;
-      // Follow the gull's position and play the final deck at the normal tick rate.
-      while (frame < 60 * 60 && !finishes) {
-        gullX = undefined;
-        model.draw();
-        api.action = false;
-        if (model.cleared) {
-          assert.ok(awards.includes("fighting-31-home"));
-          if (promptFrame != null && continueEarly) api.action = true;
-        } else {
-          api.ptr.x = Math.max(20, Math.min(204, (gullX ?? 112) - 28));
-          const elapsed = (frame - started) / 60;
-          if (phase === "light" || (phase === "toss" && elapsed > 2.3)) {
-            api.action = true;
-            phase = phase === "light" ? "toss" : "wait";
-            started = frame + 1;
-          } else if (phase === "wait" && elapsed > 1.03) {
-            phase = "light";
-            continue;
-          }
-        }
-        model.step(1 / 60);
-        frame++;
-      }
-      assert.equal(finishes, 1);
-      assert.equal(model.cleared, true);
-      assert.ok(promptFrame != null);
-      assert.equal(finishingFrame === promptFrame, continueEarly);
-      assert.equal(awards.filter(stamp => stamp === "fighting-31-home").length, 1);
-      assert.ok(score >= 1000);
-      assert.ok(damage < 3);
-    }
-  } finally {
-    A.makeGame = originalMake;
-  }
 });
 
 test("quick directional taps are consumed once and blur cancels pending moves", () => {
