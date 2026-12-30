@@ -67,21 +67,23 @@
       pendingWrites = 0;
     const gameScripts = new Map();
     const settings = {
-      "street-riot": {},
-      "fighting-31": {
-        controls: "platformer",
-        startingLives: 9,
-        resources: ["fighting-31-decks", "fighting-31-art"],
-        actionLabel: "LIGHT / TOSS",
-        hint: "Arrows to move and climb · Space to jump · Down + jump drops · X lights or tosses",
+      "fuse-trail": {
+        controls: "maze",
+        hint: "Swipe or use the arrows. Eat sparks and steer clear of your tail.",
+      },
+      "bolt-stack": {
+        controls: "action",
+        actionLabel: "DROP",
+        hint: "Tap the playfield, press DROP, or hit Space to drop the beam.",
       },
       "bucket-panic": {
         actionLabel: "BANK",
         hint: "Drag to catch gold bolts and stars. Avoid red shards. BANK at 8 charges.",
       },
       "thunder-squadron": {
+        controls: "flight",
         actionLabel: "FOCUS",
-        hint: "Drag to steer. Auto-fire; FOCUS toggles your formation.",
+        hint: "Drag anywhere or use all four arrows. Guns auto-fire. FOCUS switches formation.",
       },
       brickfang: {
         actionLabel: "SERVE / SNAP",
@@ -101,29 +103,23 @@
       if (!Object.hasOwn(settings, id))
         return Promise.reject(new Error("Unknown cartridge"));
 
-      function loadScript(name) {
-        return new Promise((resolve, reject) => {
+      if (!gameScripts.has(id)) {
+        const promise = new Promise((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = "games/" + name + ".js";
-          script.onload = () => resolve(script);
+          script.src = "games/" + id + ".js";
+          script.onload = () => {
+            if (inspectCartridge(id).ok) resolve();
+            else {
+              script.remove();
+              reject(new Error("Cartridge did not register"));
+            }
+          };
           script.onerror = () => {
             script.remove();
             reject(new Error("Cartridge did not load"));
           };
           document.head.append(script);
-        });
-      }
-
-      if (!gameScripts.has(id)) {
-        const promise = (async () => {
-          for (const resource of settings[id].resources ?? [])
-            await loadScript(resource);
-          const script = await loadScript(id);
-          if (!inspectCartridge(id).ok) {
-            script.remove();
-            throw new Error("Cartridge did not register");
-          }
-        })().catch((error) => {
+        }).catch((error) => {
           gameScripts.delete(id);
           throw error;
         });
@@ -215,12 +211,6 @@
           },
           finish: (score) => {
             if (activeRun === run) finishRun(score);
-          },
-          leave: (score) => {
-            if (activeRun !== run) return;
-            finishRun(score, { announce: false });
-            setFx("screen");
-            setStack([{ name: "gallery" }]);
           },
         });
         if (!result.ok) throw new Error(result.reason);

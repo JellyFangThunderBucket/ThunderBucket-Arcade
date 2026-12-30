@@ -8,9 +8,8 @@ import "../cabinet/games/thunder-squadron.js";
 import "../cabinet/games/brickfang.js";
 import "../cabinet/games/jelly-escape.js";
 import "../cabinet/games/timber-trouble.js";
-import "../cabinet/games/fighting-31-decks.js";
-import "../cabinet/games/fighting-31-art.js";
-import "../cabinet/games/fighting-31.js";
+import "../cabinet/games/fuse-trail.js";
+import "../cabinet/games/bolt-stack.js";
 const A=globalThis.ThunderBucket;
 class Node {
   constructor(tag){this.tag=tag;this.children=[];this.events=new Map();this.textContent="";this.hidden=false;}
@@ -32,7 +31,7 @@ class Node {
   };}
 
 }
-test("the six shared-engine cartridges render, accept input, score safely, finish, and clean up",()=>{
+test("all seven cartridges render, accept input, score safely, finish, and clean up",()=>{
   let seed=23681;
   const originalRandom=Math.random;
   Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -43,10 +42,10 @@ test("the six shared-engine cartridges render, accept input, score safely, finis
   globalThis.window=new Node("window");
   function frame(){now+=1000/60;const batch=[...callbacks.values()];callbacks.clear();for(const fn of batch)fn(now);}
   try{
-    for(const game of A.CARTRIDGES.filter(game=>game.id!=="street-riot")){
+    for(const game of A.CARTRIDGES){
       let submitted=[],checkpoint=0,awards=[];
       const host=new Node("host");
-      const result=A.loadCartridge(game.id,{title:game.title,best:0,reducedMotion:true,controls:game.id==="jelly-escape"?"maze":undefined,actionLabel:"ACTION",audio:{play(){},stop(){},unlock(){}},feedback(){},scoring:{checkpoint(n){assert.ok(Number.isFinite(n)&&n>=checkpoint);checkpoint=n;},award(id){assert.ok(game.achievements.some(a=>a.id===id));awards.push(id);}},finish:n=>submitted.push(n)});
+      const result=A.loadCartridge(game.id,{title:game.title,best:0,reducedMotion:true,controls:["jelly-escape","fuse-trail"].includes(game.id)?"maze":undefined,actionLabel:"ACTION",audio:{play(){},stop(){},unlock(){}},feedback(){},scoring:{checkpoint(n){assert.ok(Number.isFinite(n)&&n>=checkpoint);checkpoint=n;},award(id){assert.ok(game.achievements.some(a=>a.id===id));awards.push(id);}},finish:n=>submitted.push(n)});
       assert.equal(result.ok,true,game.id);const session=result.session;
       session.mount(host);session.start();
       for(let k=0;k<60;k++)frame();
@@ -68,7 +67,7 @@ test("the six shared-engine cartridges render, accept input, score safely, finis
       assert.equal(submitted.length,1,game.id);
       assert.equal(submitted[0],session.score,game.id);
       assert.equal(checkpoint,session.score,game.id);
-      if(!["jelly-escape","fighting-31"].includes(game.id))assert.ok(session.score>0,game.id+" should earn points during automated play");
+      if(!["jelly-escape","fuse-trail","bolt-stack"].includes(game.id))assert.ok(session.score>0,game.id+" should earn points during automated play");
       assert.equal(callbacks.size,0,game.id);
       A.releaseActive();
       assert.equal(host.children.length,0,game.id);

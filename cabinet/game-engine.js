@@ -32,11 +32,9 @@
       stopped = false,
       finished = false,
       model;
-    const platformer = ctx.controls === "platformer";
-    let width = W,
-      height = H;
+    const fourWay = ctx.controls === "maze" || ctx.controls === "flight";
     let score = 0,
-      lives = ctx.startingLives ?? 3,
+      lives = 3,
       stage = 1,
       message = "",
       messageTime = 0,
@@ -52,18 +50,8 @@
     const cleanup = [];
     const awards = new Set();
     const api = {
-      get W() {
-        return width;
-      },
-      get H() {
-        return height;
-      },
-      get surface() {
-        return g;
-      },
-      get message() {
-        return messageTime > 0 ? message : "";
-      },
+      W,
+      H,
       P,
       clamp,
       random,
@@ -143,7 +131,7 @@
           }
       },
       bg(c = P.dark) {
-        api.rect(0, 0, width, height, c);
+        api.rect(0, 0, W, H, c);
       },
     };
     model = factory(api);
@@ -170,7 +158,6 @@
       Enter: "action",
       p: "pause",
       Escape: "pause",
-      ...(platformer ? { " ": "jump", z: "jump", x: "action" } : {}),
     };
     function input(key, down) {
       if (down && !held.has(key)) {
@@ -194,16 +181,16 @@
     }
     function pointer(e) {
       const b = canvas.getBoundingClientRect(),
-        scale = Math.min(b.width / width, b.height / height) || 1;
+        scale = Math.min(b.width / W, b.height / H) || 1;
       ptr.x = clamp(
-        (e.clientX - b.left - (b.width - width * scale) / 2) / scale,
+        (e.clientX - b.left - (b.width - W * scale) / 2) / scale,
         0,
-        width,
+        W,
       );
       ptr.y = clamp(
-        (e.clientY - b.top - (b.height - height * scale) / 2) / scale,
+        (e.clientY - b.top - (b.height - H * scale) / 2) / scale,
         0,
-        height,
+        H,
       );
       ptr.seen = true;
     }
@@ -218,10 +205,7 @@
         return cell.lastChild;
       });
       const frame = el("div", "tb-playfield");
-      canvas = el(
-        "canvas",
-        platformer ? "tb-game-canvas tb-platformer-canvas" : "tb-game-canvas",
-      );
+      canvas = el("canvas", "tb-game-canvas");
       canvas.width = W;
       canvas.height = H;
       canvas.tabIndex = 0;
@@ -235,7 +219,7 @@
       const controls = el(
         "div",
         "tb-controls" +
-          (platformer ? " platformer" : ctx.controls === "maze" ? " maze" : ""),
+          (fourWay ? " directions" : ctx.controls === "action" ? " action-only" : ""),
       );
       const button = (key, label) => {
         const b = el("button", "tb-game-key", label);
@@ -261,13 +245,14 @@
         });
         return b;
       };
-      button("left", "◀");
-      if (ctx.controls === "maze" || platformer) {
-        button("up", "▲");
-        button("down", "▼");
+      if (ctx.controls !== "action") {
+        button("left", "◀");
+        if (fourWay) {
+          button("up", "▲");
+          button("down", "▼");
+        }
+        button("right", "▶");
       }
-      button("right", "▶");
-      if (platformer) button("jump", "JUMP");
       if (ctx.actionLabel) button("action", ctx.actionLabel);
       const row = el("div", "tb-game-actions"),
         pauseBtn = el("button", "", "Pause"),
@@ -284,32 +269,6 @@
         ctx.hint || "Drag or use arrow keys.",
       );
       host.append(top, frame, controls, row, hint);
-      if (platformer && canvas.getBoundingClientRect) {
-        const resize = () => {
-          if (!canvas) return;
-          const { width: w, height: h } = canvas.getBoundingClientRect();
-          if (w < 1 || h < 1) return;
-          const scale = Math.max(
-            Math.min(w / 288, h / 224),
-            Math.max(w, h) / 560,
-          );
-          const nextWidth = Math.round(w / scale);
-          const nextHeight = Math.round(h / scale);
-          if (nextWidth === width && nextHeight === height) return;
-          canvas.width = width = nextWidth;
-          canvas.height = height = nextHeight;
-          g.imageSmoothingEnabled = false;
-          if (paused) draw();
-        };
-        resize();
-        if (typeof ResizeObserver !== "undefined") {
-          const observer = new ResizeObserver(resize);
-          observer.observe(frame);
-          cleanup.push(() => observer.disconnect());
-        } else {
-          listen(window, "resize", resize);
-        }
-      }
       listen(
         window,
         "keydown",
@@ -328,9 +287,7 @@
           const key = keys[event.key];
           if (
             !key ||
-            ((key === "action" || key === "jump") &&
-              event.target?.matches?.("button, a") &&
-              (!platformer || event.key === " " || event.key === "Enter"))
+            (key === "action" && event.target?.matches?.("button, a"))
           )
             return;
           event.preventDefault();
@@ -386,7 +343,7 @@
         ptr.down = false;
         finger = null;
         if (
-          ctx.controls !== "maze" &&
+          !fourWay &&
           !dragged &&
           Math.hypot(ptr.x - tapX, ptr.y - tapY) < 10
         )
@@ -407,7 +364,7 @@
     function draw() {
       if (!g) return;
       model.draw();
-      if (!platformer && messageTime > 0) {
+      if (ctx.showNotices !== false && messageTime > 0) {
         api.rect(26, 114, W - 52, 20, P.navy);
         api.text(message, W / 2, 127, P.gold, 9, "center");
       }

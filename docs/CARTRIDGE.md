@@ -1,6 +1,6 @@
 # Cartridge contract
 
-The six cartridges are listed in `cabinet/catalog.js`. The cabinet loads the matching script from `cabinet/games/` on first play; no remote requests or installation are needed.
+The seven cartridges are listed in `cabinet/catalog.js`. The cabinet loads the matching script from `cabinet/games/` on first play; no remote requests or installation are needed.
 
 ```js
 const A = globalThis.ThunderBucket;
@@ -26,10 +26,4 @@ The session exposes `mount(host)`, `start()`, `pause()`, `resume()`, `stop()`, `
 
 Do not add dependencies, fetched assets, server calls, tracking or third-party game artwork.
 
-## Fighting 31
-
-The cartridge loads its original 48×48 Melix animation cells, deck illustrations, and effects from local JavaScript. The eight layouts are in `cabinet/games/fighting-31-decks.js`. Its optional platformer configuration supplies a responsive canvas, jump and climbing controls, and nine lives. The other cartridges use the original fixed-size viewport and input layout.
-
-Move with the arrows or touch controls and climb at ladders with up and down. Hold Space or JUMP for a higher jump. Down plus jump drops through a grating. Use X or LIGHT / TOSS to light and throw a charge. Use the same control near a loose charge to kick it. Clear the marked targets to open each hatch and watch for lockers behind optional wreckage.
-
-The gameplay harness follows a route through all eight decks, including the crane catwalk jump, hangar lift and both bosses. It exercises the ending, jump height, fuse preparation and secret pickups.
+Choose `controls: "maze"` for four arrow buttons and directional swipes, `controls: "flight"` for four arrow buttons and two-axis pointer steering, or `controls: "action"` for a single action button. Other games get the horizontal controls by default. A game can set `showNotices: false` when its playfield draws its own status messages.

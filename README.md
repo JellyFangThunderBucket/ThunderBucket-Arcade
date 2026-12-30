@@ -56,11 +56,12 @@ Because not everything needs to be productive. Sometimes you just need to play a
 ## Cartridges
 
 - **Bucket Panic** — catch storm energy, bank charges, dodge shards.
-- **Thunder Squadron** — fly three lightning craft in a changing formation.
+- **Thunder Squadron** — fly three lightning craft in any direction and upgrade their guns and airframes between waves.
 - **BrickFang** — break two-hit bricks and redirect the ball with SNAP.
 - **Jelly Escape** — collect three keys in a shifting maze and find the exit.
 - **Timber Trouble** — steer a raft, hop logs, collect acorns.
-- **Fighting 31** — light a short fuse, toss it, and fight up eight decks to bring the jet home.
+- **Fuse Trail** — collect sparks, grow your fuse, and avoid your own tail.
+- **Bolt Stack** — drop moving beams with one button and build the tallest tower you can.
 
 ## Philosophy
 
@@ -73,7 +74,7 @@ Because not everything needs to be productive. Sometimes you just need to play a
 
 ## Development
 
-The cabinet contains seven playable cartridges. [Street Riot](docs/STREET-RIOT.md) adds an eight-fighter underground tournament.
+The cabinet contains seven playable cartridges.
 
 The arcade is designed to grow.
 
@@ -87,7 +88,7 @@ Insert coin. We've already paid for it.
 
 Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. All seven cartridges are bundled and playable offline. Each has its own rules, controls, achievements and local high-score board.
 
-The published unsigned [v1.0.0 IPA](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0) contains the original five games. For a build with **Fighting 31** and **Street Riot**, use the [Build iOS IPA workflow](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/actions/workflows/build-ios.yml) on the current branch or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
+The published unsigned [v1.0.0 IPA](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0) contains the original five games. For a build with the current lineup, use the [Build iOS IPA workflow](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/actions/workflows/build-ios.yml) on the current branch or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
 
 Run the cabinet unit tests with `node --test tests/*.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
 
