@@ -67,6 +67,7 @@
       pendingWrites = 0;
     const gameScripts = new Map();
     const settings = {
+      "street-riot": {},
       "fighting-31": {
         controls: "platformer",
         startingLives: 9,
@@ -214,6 +215,12 @@
           },
           finish: (score) => {
             if (activeRun === run) finishRun(score);
+          },
+          leave: (score) => {
+            if (activeRun !== run) return;
+            finishRun(score, { announce: false });
+            setFx("screen");
+            setStack([{ name: "gallery" }]);
           },
         });
         if (!result.ok) throw new Error(result.reason);

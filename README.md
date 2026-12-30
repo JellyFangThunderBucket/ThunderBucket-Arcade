@@ -73,7 +73,7 @@ Because not everything needs to be productive. Sometimes you just need to play a
 
 ## Development
 
-The cabinet contains six playable cartridges.
+The cabinet contains seven playable cartridges. [Street Riot](docs/STREET-RIOT.md) adds an eight-fighter underground tournament.
 
 The arcade is designed to grow.
 
@@ -85,9 +85,9 @@ Insert coin. We've already paid for it.
 
 ## Play
 
-Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. All six cartridges are bundled and playable offline. Each has its own rules, controls, achievements and local high-score board.
+Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. All seven cartridges are bundled and playable offline. Each has its own rules, controls, achievements and local high-score board.
 
-The published unsigned [v1.0.0 IPA](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0) contains the original five games. For a build with **Fighting 31**, use the [Build iOS IPA workflow](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/actions/workflows/build-ios.yml) on the current branch or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
+The published unsigned [v1.0.0 IPA](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0) contains the original five games. For a build with **Fighting 31** and **Street Riot**, use the [Build iOS IPA workflow](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/actions/workflows/build-ios.yml) on the current branch or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
 
 Run the cabinet unit tests with `node --test tests/*.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
 

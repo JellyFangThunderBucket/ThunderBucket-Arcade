@@ -204,6 +204,27 @@
         { id: "fighting-31-home", title: "Good Cat", detail: "Bring the jet home." },
       ],
     },
+    {
+      id: "street-riot",
+      version: "1.0.0",
+      title: "Street Riot",
+      tagline: "The circuit opens after midnight.",
+      description: "Eight fighters enter an underground tournament. Fight through the circuit, challenge a friend, or practice until your timing is sharp.",
+      artwork: "streetRiot",
+      installed: true,
+      players: "1–2 local",
+      controls: [
+        { action: "Move", input: "WASD, directional pad, or stick" },
+        { action: "Attack", input: "J / K / L for Light / Medium / Heavy" },
+        { action: "Techniques", input: "U for Special · I for Super · O to guard" },
+        { action: "Throw", input: "Light + Medium at close range" },
+      ],
+      scoring: ["Win two rounds to take a match.", "Arcade and Survival runs count toward cabinet scores."],
+      achievements: [
+        { id: "street-riot-chain", title: "Clean String", detail: "Land a three-hit combo during a match." },
+        { id: "street-riot-champion", title: "Ringkeeper", detail: "Defeat The Founder and finish the circuit." },
+      ],
+    },
   ];
   const CABINET_ACHIEVEMENTS = [
     {
