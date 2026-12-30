@@ -116,6 +116,7 @@
     master = null;
     prefs = { master: 0.7, muted: false, ui: true, coins: true, events: true };
     nodes = new Set();
+    lastVolumeTick = -Infinity;
     setPrefs(prefs) {
       this.prefs = prefs;
       if (this.master)
@@ -159,6 +160,22 @@
         this.schedule(ctx, dest, step, at);
         at += step.d + (step.wait ?? 0);
       }
+    }
+    previewVolume(previous) {
+      const level = this.prefs.master;
+      if (document.hidden || level === previous || !this.channelOn("ui")) return;
+      this.unlock();
+      const ctx = this.ctx;
+      if (!ctx || ctx.currentTime - this.lastVolumeTick < .060) return;
+      this.lastVolumeTick = ctx.currentTime;
+      const pitch = 330 * 2 ** level;
+      this.schedule(ctx, this.master, {
+        type: "triangle",
+        f: pitch,
+        slide: pitch * (level > previous ? 1.14 : .88),
+        d: .042,
+        g: .24,
+      }, ctx.currentTime + .005);
     }
     channelOn(channel) {
       if (this.prefs.muted || this.prefs.master <= 0.001) return false;

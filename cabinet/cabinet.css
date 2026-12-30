@@ -1156,9 +1156,91 @@
 .tb-game-overlay[hidden] { display:none; }
 .tb-controls { flex:none;display:flex;gap:7px; }
 .tb .tb-game-key { flex:1; padding:6px 3px; min-width:0; min-height:48px; touch-action:none; user-select:none; font-size:9px; }
-.tb .tb-controls.directions .tb-game-key { font-size:13px; }
 .tb .tb-controls.action-only .tb-game-key { font-size: 14px; background: var(--accent); color: var(--on-accent); }
-.tb .tb-controls.directions .tb-game-key:last-child:nth-child(5) { font-size: 9px; min-width: 49px; }
+.tb-controls.handheld {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 2px clamp(5px, 3vw, 16px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tb-dpad {
+  --pad-cell: clamp(44px, 12vw, 48px);
+  display: grid;
+  grid-template: repeat(3, var(--pad-cell)) / repeat(3, var(--pad-cell));
+  touch-action: none;
+  flex: none;
+}
+.tb .tb-dpad .tb-game-key,
+.tb-dpad-pivot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  color: var(--paper);
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -3px color-mix(in srgb, var(--ink), var(--paper) 18%);
+  font-size: 13px;
+}
+.tb .tb-dpad .tb-game-key[data-control="up"] { grid-area: 1 / 2; border-radius: 5px 5px 0 0; }
+.tb .tb-dpad .tb-game-key[data-control="left"] { grid-area: 2 / 1; border-radius: 5px 0 0 5px; }
+.tb .tb-dpad .tb-game-key[data-control="right"] { grid-area: 2 / 3; border-radius: 0 5px 5px 0; }
+.tb .tb-dpad .tb-game-key[data-control="down"] { grid-area: 3 / 2; border-radius: 0 0 5px 5px; }
+.tb-dpad-pivot { grid-area: 2 / 2; box-shadow: none; }
+.tb-dpad-pivot::after {
+  content: "";
+  width: 50%;
+  height: 50%;
+  border: 1px solid color-mix(in srgb, var(--ink), var(--paper) 35%);
+  border-radius: 50%;
+}
+.tb .tb-dpad .tb-game-key:active,
+.tb .tb-dpad .tb-game-key[data-pressed="true"] {
+  background: color-mix(in srgb, var(--ink), var(--paper) 22%);
+  box-shadow: inset 0 2px color-mix(in srgb, var(--ink), var(--paper) 35%);
+  transform: none;
+}
+.tb-thumb-buttons {
+  display: grid;
+  grid-template-columns: 48px;
+  grid-template-rows: repeat(2, 48px);
+  align-items: center;
+  gap: 7px;
+  touch-action: none;
+}
+.tb-thumb-buttons:has([data-control="action"]) { grid-template-columns: 48px auto; }
+.tb .tb-thumb-buttons .tb-game-key {
+  width: 100%;
+  height: 48px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--soft);
+  border-radius: 50%;
+  box-shadow: 0 3px var(--shadow);
+  font-size: 13px;
+}
+.tb .tb-thumb-buttons .tb-game-key[data-control="action"] {
+  grid-area: 1 / 2 / 3;
+  min-width: 57px;
+  padding: 0 5px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 22px;
+  font-size: 8px;
+}
+.tb .tb-thumb-buttons .tb-game-key:active,
+.tb .tb-thumb-buttons .tb-game-key[data-pressed="true"] {
+  box-shadow: inset 0 3px color-mix(in srgb, var(--line), transparent 58%);
+  transform: translateY(2px);
+}
+.tb .tb-controls.handheld .tb-game-key:focus-visible { outline-offset: -4px; }
+.tb .tb-controls.handheld .tb-game-key { -webkit-tap-highlight-color: transparent; }
+.tb .tb-dpad .tb-game-key:focus-visible { outline-color: var(--paper); }
 .tb-game-actions { display:flex; gap:7px; }
 .tb .tb-game-actions button {flex:1; min-height:38px; padding:4px; font-size:8px;}
 .tb .tb-game-hint { font: 11px/1.3 ui-monospace,monospace; min-height:14px; }
@@ -1190,4 +1272,17 @@
   .tb .tb-game-key { min-height: 44px; }
   .tb .tb-game-hint { font-size: 10px; line-height: 1.2; }
   .tb:has(.tb-bezel[data-screen="playing"]) .tb-toast { width: calc(52% - 10px); }
+}
+
+@media (orientation: landscape) and (max-height: 550px) {
+  .tb-game-host:has(> .tb-controls.handheld) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .tb-game-host:has(> .tb-controls.handheld) .tb-playfield { grid-area: 2 / 2; }
+  .tb-controls.handheld { display: contents; }
+  .tb-controls.handheld .tb-dpad { grid-area: 2 / 1; --pad-cell: 44px; }
+  .tb-controls.handheld .tb-thumb-buttons { grid-area: 2 / 3; }
+  .tb-game-host:has(> .tb-controls.handheld) .tb-game-actions { grid-area: 3 / 2; }
+  .tb-game-host:has(> .tb-controls.handheld) .tb-game-hint { grid-area: 4 / 1 / 5 / -1; }
 }

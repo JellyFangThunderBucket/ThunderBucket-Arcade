@@ -69,7 +69,7 @@
     const settings = {
       "fuse-trail": {
         controls: "maze",
-        hint: "Swipe or use the arrows. Eat sparks and steer clear of your tail.",
+        hint: "Use the D-pad, right thumb buttons, or swipe. Collect sparks and avoid your tail.",
       },
       "bolt-stack": {
         controls: "action",
@@ -83,7 +83,7 @@
       "thunder-squadron": {
         controls: "flight",
         actionLabel: "FOCUS",
-        hint: "Drag anywhere or use all four arrows. Guns auto-fire. FOCUS switches formation.",
+        hint: "Hold left or right with one thumb and up or down with the other. Guns auto-fire.",
       },
       brickfang: {
         actionLabel: "SERVE / SNAP",
@@ -91,7 +91,7 @@
       },
       "jelly-escape": {
         controls: "maze",
-        hint: "Swipe or use arrows. Collect three keys, then find the open door.",
+        hint: "Use the D-pad, right thumb buttons, or swipe. Collect three keys to open the door.",
       },
       "timber-trouble": {
         actionLabel: "HOP",
@@ -487,6 +487,12 @@
           });
         });
       }
+    }
+    function setMasterVolume(master) {
+      const previous = save.audio.master;
+      if (master === previous) return;
+      commit((s) => ({ ...s, audio: { ...s.audio, master } }), false);
+      audio.previewVolume(previous);
     }
     function finishBoot() {
       if (bootDone) return;
@@ -982,6 +988,7 @@
                         }),
                         false,
                       ),
+                    onMaster: setMasterVolume,
                     onHaptics: (haptics) => {
                       commit((s) => ({ ...s, haptics }), false);
                       if (haptics) buzz("confirm");
@@ -1013,11 +1020,7 @@
                 ? element(PauseScreen, {
                     game: cartridgeById(screen.game),
                     master: save.audio.master,
-                    onMaster: (master) =>
-                      commit(
-                        (s) => ({ ...s, audio: { ...s.audio, master } }),
-                        false,
-                      ),
+                    onMaster: setMasterVolume,
                     onBack: back,
                     onQuit: () => tab("gallery"),
                   })
@@ -1663,8 +1666,9 @@
         min: 0,
         max: 100,
         value: Math.round(save.audio.master * 100),
+        onPointerDown: () => audio.unlock(),
         onInput: (event) =>
-          props.onAudio({ master: Number(event.target.value) / 100 }),
+          props.onMaster(Number(event.target.value) / 100),
       }),
       element(
         "div",
@@ -1925,6 +1929,7 @@
         min: 0,
         max: 100,
         value: Math.round(master * 100),
+        onPointerDown: () => audio.unlock(),
         onInput: (event) => onMaster(Number(event.target.value) / 100),
       }),
     );

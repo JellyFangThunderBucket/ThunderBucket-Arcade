@@ -43,6 +43,9 @@
     const held = new Set(),
       pressedDirections = new Set(),
       ptr = { x: W / 2, y: H / 2, down: false, seen: false };
+    const keySources = new Map();
+    const pointerKeys = new Map();
+    const buttons = new Map();
     let finger = null,
       tapX = 0,
       tapY = 0,
@@ -159,25 +162,64 @@
       p: "pause",
       Escape: "pause",
     };
-    function input(key, down) {
-      if (down && !held.has(key)) {
-        if (key === "pause") {
-          paused ? resume() : pause();
-          return;
-        }
+    function drawKey(key, down) {
+      for (const button of buttons.get(key) ?? [])
+        button.setAttribute("data-pressed", String(down));
+    }
+    function input(key, down, source) {
+      if (key === "pause") {
+        if (down) paused ? resume() : pause();
+        return;
+      }
+      const sources = keySources.get(key);
+      if (!down) {
+        if (!sources?.delete(source) || sources.size) return;
+        keySources.delete(key);
+        held.delete(key);
+        drawKey(key, false);
+      } else if (sources) sources.add(source);
+      else {
+        keySources.set(key, new Set([source]));
+        held.add(key);
+        drawKey(key, true);
         if (key === "action") action = true;
         else pressedDirections.add(key);
       }
-      if (down) held.add(key);
-      else held.delete(key);
     }
     function clearInput() {
+      for (const key of held) drawKey(key, false);
       held.clear();
+      keySources.clear();
+      pointerKeys.clear();
       pressedDirections.clear();
       ptr.down = false;
       finger = null;
       action = false;
       swipe = null;
+    }
+    function steerContact(id, key) {
+      const previous = pointerKeys.get(id);
+      if (previous === key) return;
+      if (previous) input(previous, false, id);
+      if (key) input(key, true, id);
+      pointerKeys.set(id, key);
+    }
+    function bindTouch(region, keyAt, slide = false) {
+      listen(region, "pointerdown", (e) => {
+        if (paused || finished || e.button > 0) return;
+        e.preventDefault();
+        region.setPointerCapture?.(e.pointerId);
+        steerContact(e.pointerId, keyAt(e));
+      });
+      if (slide)
+        listen(region, "pointermove", (e) => {
+          if (pointerKeys.has(e.pointerId)) steerContact(e.pointerId, keyAt(e));
+        });
+      for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+        listen(region, event, (e) => {
+          steerContact(e.pointerId, null);
+          pointerKeys.delete(e.pointerId);
+        });
     }
     function pointer(e) {
       const b = canvas.getBoundingClientRect(),
@@ -219,41 +261,81 @@
       const controls = el(
         "div",
         "tb-controls" +
-          (fourWay ? " directions" : ctx.controls === "action" ? " action-only" : ""),
+          (fourWay
+            ? " handheld"
+            : ctx.controls === "action"
+              ? " action-only"
+              : ""),
       );
-      const button = (key, label) => {
-        const b = el("button", "tb-game-key", label);
+      const button = (
+        key,
+        glyph,
+        parent = controls,
+        pad = false,
+        label = key,
+      ) => {
+        const b = el("button", "tb-game-key", glyph);
         b.type = "button";
-        b.setAttribute(
-          "aria-label",
-          key === "action" ? ctx.actionLabel || "Action" : key,
-        );
-        controls.append(b);
-        listen(b, "pointerdown", (e) => {
-          if (paused || finished) return;
-          e.preventDefault();
-          b.setPointerCapture?.(e.pointerId);
-          input(key, true);
-        });
-        for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
-          listen(b, ev, () => input(key, false));
+        b.setAttribute("aria-label", label);
+        b.setAttribute("data-control", key);
+        parent.append(b);
+        if (!buttons.has(key)) buttons.set(key, []);
+        buttons.get(key).push(b);
+        if (!pad) bindTouch(b, () => key);
         listen(b, "click", (e) => {
-          if (e.detail === 0 && !paused) {
-            input(key, true);
-            input(key, false);
+          if (e.detail === 0 && !paused && !finished) {
+            input(key, true, b);
+            input(key, false, b);
           }
         });
         return b;
       };
-      if (ctx.controls !== "action") {
+      if (fourWay) {
+        const pad = el("div", "tb-dpad");
+        pad.setAttribute("role", "group");
+        pad.setAttribute("aria-label", "Directional pad");
+        button("up", "▲", pad, true);
+        button("left", "◀", pad, true);
+        const pivot = el("span", "tb-dpad-pivot");
+        pivot.setAttribute("aria-hidden", "true");
+        pad.append(pivot);
+        button("right", "▶", pad, true);
+        button("down", "▼", pad, true);
+        const grid = [
+          null,
+          "up",
+          null,
+          "left",
+          null,
+          "right",
+          null,
+          "down",
+          null,
+        ];
+        bindTouch(
+          pad,
+          (e) => {
+            const r = pad.getBoundingClientRect();
+            const x = Math.floor(((e.clientX - r.left) * 3) / r.width);
+            const y = Math.floor(((e.clientY - r.top) * 3) / r.height);
+            return x >= 0 && x < 3 && y >= 0 && y < 3 ? grid[y * 3 + x] : null;
+          },
+          true,
+        );
+        const thumb = el("div", "tb-thumb-buttons");
+        thumb.setAttribute("role", "group");
+        thumb.setAttribute("aria-label", "Right-hand controls");
+        button("up", "▲", thumb, false, "Up (right thumb)");
+        button("down", "▼", thumb, false, "Down (right thumb)");
+        if (ctx.actionLabel)
+          button("action", ctx.actionLabel, thumb, false, ctx.actionLabel);
+        controls.append(pad, thumb);
+      } else if (ctx.controls !== "action") {
         button("left", "◀");
-        if (fourWay) {
-          button("up", "▲");
-          button("down", "▼");
-        }
         button("right", "▶");
       }
-      if (ctx.actionLabel) button("action", ctx.actionLabel);
+      if (ctx.actionLabel && !fourWay)
+        button("action", ctx.actionLabel, controls, false, ctx.actionLabel);
       const row = el("div", "tb-game-actions"),
         pauseBtn = el("button", "", "Pause"),
         quitBtn = el("button", "ghost", "End run");
@@ -293,7 +375,7 @@
           event.preventDefault();
           event.stopPropagation();
           if (key === "pause" && event.repeat) return;
-          if (!paused || key === "pause") input(key, true);
+          if (!paused || key === "pause") input(key, true, event.key);
         },
         true,
       );
@@ -302,7 +384,7 @@
         "keyup",
         (event) => {
           const key = keys[event.key];
-          if (key) input(key, false);
+          if (key) input(key, false, event.key);
         },
         true,
       );
@@ -342,11 +424,7 @@
         pointer(e);
         ptr.down = false;
         finger = null;
-        if (
-          !fourWay &&
-          !dragged &&
-          Math.hypot(ptr.x - tapX, ptr.y - tapY) < 10
-        )
+        if (!fourWay && !dragged && Math.hypot(ptr.x - tapX, ptr.y - tapY) < 10)
           action = true;
       });
       for (const event of ["pointercancel", "lostpointercapture"]) {

@@ -21,7 +21,8 @@
   generate();
   function step(dt){
     remaining-=dt;inv=Math.max(0,inv-dt);if(remaining<=0){damaged=true;a.damage();remaining=32;player=cell(1,1);heading=wanted=null;inv=2;}
-    const key=Object.keys(dirs).find(k=>a.held.has(k));if(key)wanted=key;if(a.swipe)wanted=a.swipe;
+    for (const key of a.held) if (Object.hasOwn(dirs, key)) wanted = key;
+    if (a.swipe) wanted = a.swipe;
     moveClock-=dt;if(moveClock<=0){moveClock=.12;let go=dir=>{if(!dir)return -1;let [dx,dy]=dirs[dir],x=player%N+dx,y=Math.floor(player/N)+dy;return x>=0&&x<N&&y>=0&&y<N&&!map[cell(x,y)]?cell(x,y):-1;};let next=go(wanted);if(next>=0){heading=wanted;player=next;}else if((next=go(heading))>=0)player=next;
       if(keys.delete(player)){a.add(75);a.sound("pickup");if(!keys.size)a.notice("EXIT OPEN");}
       if(!keys.size&&player===exit){escaped++;a.add(150+Math.floor(remaining)*2);if(!damaged)a.award("jelly-escape-clean");if(escaped>=3)a.award("jelly-escape-three");a.next();generate();return;}
