@@ -68,8 +68,11 @@
     const gameScripts = new Map();
     const settings = {
       "fighting-31": {
+        controls: "platformer",
+        startingLives: 9,
+        resources: ["fighting-31-decks", "fighting-31-art"],
         actionLabel: "LIGHT / TOSS",
-        hint: "Drag to run. Tap to light, tap again to toss. Don't hold it too long.",
+        hint: "Arrows to move and climb · Space to jump · Down + jump drops · X lights or tosses",
       },
       "bucket-panic": {
         actionLabel: "BANK",
@@ -96,23 +99,30 @@
       if (inspectCartridge(id).ok) return Promise.resolve();
       if (!Object.hasOwn(settings, id))
         return Promise.reject(new Error("Unknown cartridge"));
-      if (!gameScripts.has(id)) {
-        const promise = new Promise((resolve, reject) => {
+
+      function loadScript(name) {
+        return new Promise((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = "games/" + id + ".js";
-          script.onload = () => {
-            if (inspectCartridge(id).ok) resolve();
-            else {
-              script.remove();
-              reject(new Error("Cartridge did not register"));
-            }
-          };
+          script.src = "games/" + name + ".js";
+          script.onload = () => resolve(script);
           script.onerror = () => {
             script.remove();
             reject(new Error("Cartridge did not load"));
           };
           document.head.append(script);
-        }).catch((error) => {
+        });
+      }
+
+      if (!gameScripts.has(id)) {
+        const promise = (async () => {
+          for (const resource of settings[id].resources ?? [])
+            await loadScript(resource);
+          const script = await loadScript(id);
+          if (!inspectCartridge(id).ok) {
+            script.remove();
+            throw new Error("Cartridge did not register");
+          }
+        })().catch((error) => {
           gameScripts.delete(id);
           throw error;
         });
@@ -257,6 +267,7 @@
     function finishRun(score, { announce = true } = {}) {
       const run = activeRun;
       if (!run) return;
+      const cleared = run.session.cleared;
       activeRun = null;
       releaseActive();
       audio.stop();
@@ -267,11 +278,11 @@
       const at = Date.now();
       setSave((s) => Arcade.submitScore(s, run.id, score, initials, at).save);
       const record = score > run.best && score > 0;
-      setStack([{ name: "result", game: run.id, score, record }]);
+      setStack([{ name: "result", game: run.id, score, record, cleared }]);
       setFx("over");
       if (announce) {
-        audio.play(record ? "record" : "gameover");
-        if (record) {
+        audio.play(record || cleared ? "record" : "gameover");
+        if (record || cleared) {
           buzz("record");
           if (save.animations && !reduced) setLightning(true);
         }
@@ -1836,15 +1847,24 @@
     );
   }
   function ResultScreen({ game, screen, best, saveNotice, onPlay, onMenu }) {
+    const success = screen.cleared || screen.record;
+    const title = screen.cleared
+      ? "MISSION COMPLETE"
+      : screen.record
+        ? "NEW RECORD!"
+        : "GAME OVER";
     return element(
       "div",
       { className: "tb-hero tb-result" },
       element(Pixel, {
-        id: screen.record ? "fang" : "skull",
+        id: success ? "fang" : "skull",
         scale: 4,
-        label: screen.record ? "ThunderFang" : "Innocent skull",
+        label: success ? "ThunderFang" : "Innocent skull",
       }),
-      element("h1", null, screen.record ? "NEW RECORD!" : "GAME OVER"),
+      element("h1", null, title),
+      screen.cleared && screen.record
+        ? element("p", { className: "tb-note" }, "NEW RECORD!")
+        : null,
       element("p", { className: "tb-copy" }, game.title),
       element(
         "div",

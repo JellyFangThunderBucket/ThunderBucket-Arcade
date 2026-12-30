@@ -1,13 +1,11 @@
 <p align="center">
   <img src="./logo.png" width="180" alt="ThunderBucket Arcade">
 </p>
-<table align="center">
-  <p align="center">
-  <img src="https://img.shields.io/badge/▶_Play-ARCADE-F3CF75?labelColor=23334D">
+<p align="center">
   <img src="https://img.shields.io/badge/Games-6-F3CF75?labelColor=23334D">
-    <a href="https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/latest/download/Arc-1.0.0.ipa">
-  <img src="https://img.shields.io/badge/iOS-IPA-F3CF75?labelColor=23334D&logo=apple&logoColor=white">
-</a>
+  <a href="https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/iOS_v1.0.0-5_games-F3CF75?labelColor=23334D&logo=apple&logoColor=white" alt="iOS v1.0.0 release with five games">
+  </a>
   <img src="https://img.shields.io/badge/Coins-FREE-F3CF75?labelColor=23334D">
   <br>
   <img src="https://img.shields.io/badge/Offline-READY-A8BCD6?labelColor=23334D">
@@ -23,7 +21,6 @@
   <img src="5.PNG" width="15.5%">
   <img src="6.PNG" width="15.5%">
 </p>
-</table>
 <h1 align="center">⚡ThunderBucket Arcade</h1>
 
 <p align="center">
@@ -90,7 +87,7 @@ Insert coin. We've already paid for it.
 
 Open [cabinet/index.html](cabinet/index.html) directly in a browser or serve the `cabinet/` directory with a static file server. The cabinet runs offline and needs no package install or compilation. All six cartridges are bundled and playable offline. Each has its own rules, controls, achievements and local high-score board.
 
-For iPhone and iPad, use the GitHub Actions **Build iOS IPA** workflow or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
+The published unsigned [v1.0.0 IPA](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/releases/tag/v1.0.0) contains the original five games. For a build with **Fighting 31**, use the [Build iOS IPA workflow](https://github.com/JellyFangThunderBucket/ThunderBucket-Arcade/actions/workflows/build-ios.yml) on the current branch or open [ThunderBucketArcade.xcodeproj](apple/ThunderBucketArcade.xcodeproj) in Xcode. The device build includes the native cabinet and embedded Safari Web Extension. See the [IPA, signing and device checks](docs/SAFARI.md).
 
 Run the cabinet unit tests with `node --test tests/*.test.mjs`. See the [implementation audit](docs/AUDIT.md) and [cartridge contract](docs/CARTRIDGE.md).
 

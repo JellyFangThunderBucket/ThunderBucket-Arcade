@@ -25,3 +25,11 @@ Engine API: `W`, `H`, `P` (palette), `held`, `ptr`, `action`, `swipe`, `stage`, 
 The session exposes `mount(host)`, `start()`, `pause()`, `resume()`, `stop()`, `score` and `finished`. The runtime accepts a single active cartridge. Pause cancels its animation frame and clears held controls. Stop also releases listeners and removes its canvas. The cabinet calls `finish` once per completed or ended run; closing the drawer saves the current score. High scores are checkpointed as soon as they increase.
 
 Do not add dependencies, fetched assets, server calls, tracking or third-party game artwork.
+
+## Fighting 31
+
+The cartridge loads its original 48×48 Melix animation cells, deck illustrations, and effects from local JavaScript. The eight layouts are in `cabinet/games/fighting-31-decks.js`. Its optional platformer configuration supplies a responsive canvas, jump and climbing controls, and nine lives. The other cartridges use the original fixed-size viewport and input layout.
+
+Move with the arrows or touch controls and climb at ladders with up and down. Hold Space or JUMP for a higher jump. Down plus jump drops through a grating. Use X or LIGHT / TOSS to light and throw a charge. Use the same control near a loose charge to kick it. Clear the marked targets to open each hatch and watch for lockers behind optional wreckage.
+
+The gameplay harness follows a route through all eight decks, including the crane catwalk jump, hangar lift and both bosses. It exercises the ending, jump height, fuse preparation and secret pickups.

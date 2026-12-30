@@ -178,22 +178,24 @@
     },
     {
       id: "fighting-31",
-      version: "1.0.0",
+      version: "1.1.0",
       title: "Fighting 31",
       tagline: "One cat. One deck. Short fuse.",
       description:
-        "A storm has cut the power and a jet is coming home. Fight up eight decks, from the bilge to the flight deck, and clear the way.",
+        "A storm has cut the power and a jet is coming home. Run, jump and climb through eight ship decks to clear the runway.",
       artwork: "fighting31",
       installed: true,
       players: "1",
       controls: [
         { action: "Run", input: "Drag or left / right" },
+        { action: "Jump", input: "JUMP or Space. Hold to jump higher." },
+        { action: "Climb", input: "Up / down at a ladder" },
         { action: "Light", input: "Tap LIGHT / TOSS" },
-        { action: "Toss", input: "Tap again, facing the target" },
+        { action: "Toss / kick", input: "Tap again, facing the target. Tap near a loose bomb to kick it." },
       ],
       scoring: [
         "Hold longer before the toss for a stronger blast. Hold too long and it costs a life.",
-        "Wreckage, gulls and forklifts score; spare fuel is bonus.",
+        "Clear marked targets, find secret lockers and reach each hatch. Spare fuel scores a bonus.",
         "Your own blast can launch you over obstacles.",
       ],
       achievements: [
