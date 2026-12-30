@@ -60,10 +60,10 @@ describe("sprites", () => {
 });
 
 describe("catalog", () => {
-  it("registers six released cartridge slots with unique ids", () => {
-    assert.equal(CARTRIDGES.length, 6);
+  it("registers seven released cartridge slots with unique ids", () => {
+    assert.equal(CARTRIDGES.length, 7);
     const ids = new Set(CARTRIDGES.map((game) => game.id));
-    assert.equal(ids.size, 6);
+    assert.equal(ids.size, 7);
     assert.ok(CARTRIDGES.every((game) => game.installed === true));
     const stamps = CARTRIDGES.flatMap((game) =>
       game.achievements.map((item) => item.id),
