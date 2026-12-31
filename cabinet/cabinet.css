@@ -1277,6 +1277,20 @@
 }
 
 @media (orientation: landscape) and (max-height: 550px) {
+  .tb-game-host:has(> .tb-controls.directions) {
+    grid-template-columns: minmax(0, 1fr) clamp(205px, 51%, 260px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .tb-controls.directions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(49px, 1.3fr);
+    gap: 4px;
+  }
+  .tb-game-host:has(> .tb-controls.directions) .tb-game-hint {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .tb-game-host:has(> .tb-controls.handheld) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto auto;
