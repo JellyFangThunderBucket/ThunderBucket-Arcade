@@ -221,6 +221,7 @@
       return A.makeGame(create, {
         ...ctx,
         controls: "maze",
+        compactControls: true,
         showNotices: false,
       });
     },

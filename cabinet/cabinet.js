@@ -49,6 +49,7 @@
     let drawerOpen = false;
     let fx = "screen";
     let coinsOpen = false;
+    let marksRevealed = false;
     let hopper = { tick: 0, count: 0, drop: 0 };
     let toast = null;
     let confirmReset = false;
@@ -69,7 +70,7 @@
     const settings = {
       "fuse-trail": {
         controls: "maze",
-        hint: "Use the D-pad, right thumb buttons, or swipe. Collect sparks and avoid your tail.",
+        hint: "D-pad or swipe. Collect sparks, avoid your tail.",
       },
       "bolt-stack": {
         controls: "action",
@@ -83,7 +84,7 @@
       "thunder-squadron": {
         controls: "flight",
         actionLabel: "FOCUS",
-        hint: "Hold left or right with one thumb and up or down with the other. Guns auto-fire.",
+        hint: "Drag anywhere or use all four arrows. Guns auto-fire. FOCUS switches formation.",
       },
       brickfang: {
         actionLabel: "SERVE / SNAP",
@@ -961,7 +962,15 @@
                   })
                 : null,
               screen.name === "fangs"
-                ? element(FangsScreen, { save: save })
+                ? element(FangsScreen, {
+                    save,
+                    marksRevealed,
+                    onToggleMarks: () => {
+                      marksRevealed = !marksRevealed;
+                      audio.play(marksRevealed ? "bonus" : "nav");
+                      redraw();
+                    },
+                  })
                 : null,
               screen.name === "settings"
                 ? element(SettingsScreen, {
@@ -1517,14 +1526,51 @@
       ),
     );
   }
-  function FangsScreen({ save }) {
+  function FangsScreen({ save, marksRevealed, onToggleMarks }) {
     const gameStamps = CARTRIDGES.flatMap((game) => game.achievements);
     const allStamps = [...CABINET_ACHIEVEMENTS, ...gameStamps];
     const open = allStamps.filter((item) => save.achievements[item.id]).length;
     return element(
       "div",
       { className: "tb-stack" },
-      element("p", { className: "tb-kicker" }, "THUNDERFANG"),
+      element(
+        "div",
+        { className: "tb-fangs-header" },
+        element("p", { className: "tb-kicker" }, "THUNDERFANG"),
+        element(
+          "button",
+          {
+            type: "button",
+            className: "tb-maker-tab",
+            "aria-label": "Cabinet maker’s mark",
+            "aria-expanded": String(marksRevealed),
+            "aria-controls": "tb-maker-marks",
+            onClick: onToggleMarks,
+          },
+          "✦",
+        ),
+      ),
+      element(
+        "ul",
+        {
+          id: "tb-maker-marks",
+          className: "tb-maker-marks",
+          "aria-label": "Original cabinet marks",
+          hidden: !marksRevealed,
+        },
+        [
+          ["makerFang", "ThunderFang"],
+          ["makerBucket", "ThunderBucket"],
+          ["makerSkull", "Innocent Skull"],
+        ].map(([id, name]) =>
+          element(
+            "li",
+            { key: id },
+            element(Pixel, { id, scale: 3 }),
+            element("span", null, name),
+          ),
+        ),
+      ),
       element("h1", null, "Stamps ", open, "/", allStamps.length),
       element(
         "p",

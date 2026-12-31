@@ -33,6 +33,7 @@
       finished = false,
       model;
     const fourWay = ctx.controls === "maze" || ctx.controls === "flight";
+    const handheld = ctx.controls === "maze";
     let score = 0,
       lives = 3,
       stage = 1,
@@ -261,11 +262,15 @@
       const controls = el(
         "div",
         "tb-controls" +
-          (fourWay
-            ? " handheld"
-            : ctx.controls === "action"
-              ? " action-only"
-              : ""),
+          (handheld
+            ? ctx.compactControls
+              ? " handheld compact"
+              : " handheld"
+            : ctx.controls === "flight"
+              ? " directions"
+              : ctx.controls === "action"
+                ? " action-only"
+                : ""),
       );
       const button = (
         key,
@@ -290,7 +295,7 @@
         });
         return b;
       };
-      if (fourWay) {
+      if (handheld) {
         const pad = el("div", "tb-dpad");
         pad.setAttribute("role", "group");
         pad.setAttribute("aria-label", "Directional pad");
@@ -332,9 +337,13 @@
         controls.append(pad, thumb);
       } else if (ctx.controls !== "action") {
         button("left", "◀");
+        if (fourWay) {
+          button("up", "▲");
+          button("down", "▼");
+        }
         button("right", "▶");
       }
-      if (ctx.actionLabel && !fourWay)
+      if (ctx.actionLabel && !handheld)
         button("action", ctx.actionLabel, controls, false, ctx.actionLabel);
       const row = el("div", "tb-game-actions"),
         pauseBtn = el("button", "", "Pause"),

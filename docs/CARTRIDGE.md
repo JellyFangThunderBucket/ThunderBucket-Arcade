@@ -26,4 +26,4 @@ The session exposes `mount(host)`, `start()`, `pause()`, `resume()`, `stop()`, `
 
 Do not add dependencies, fetched assets, server calls, tracking or third-party game artwork.
 
-Choose `controls: "maze"` for the handheld D-pad, right-thumb vertical buttons, and directional swipes. Use `controls: "flight"` for the same buttons with two-axis pointer steering, or `controls: "action"` for a single action button. Other games get the horizontal controls by default. A game can set `showNotices: false` when its playfield draws its own status messages.
+Choose `controls: "maze"` for the handheld D-pad, right-thumb vertical buttons, and directional swipes. Set `compactControls: true` for a smaller maze D-pad. Use `controls: "flight"` for a row of four arrows with two-axis pointer steering, or `controls: "action"` for a single action button. Other games get the horizontal controls by default. A game can set `showNotices: false` when its playfield draws its own status messages.

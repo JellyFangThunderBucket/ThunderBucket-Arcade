@@ -48,6 +48,13 @@ test("all seven cartridges render, accept input, score safely, finish, and clean
       const result=A.loadCartridge(game.id,{title:game.title,best:0,reducedMotion:true,controls:["jelly-escape","fuse-trail"].includes(game.id)?"maze":undefined,actionLabel:"ACTION",audio:{play(){},stop(){},unlock(){}},feedback(){},scoring:{checkpoint(n){assert.ok(Number.isFinite(n)&&n>=checkpoint);checkpoint=n;},award(id){assert.ok(game.achievements.some(a=>a.id===id));awards.push(id);}},finish:n=>submitted.push(n)});
       assert.equal(result.ok,true,game.id);const session=result.session;
       session.mount(host);session.start();
+      const controls = host.children[2];
+      if (game.id === "thunder-squadron") {
+        assert.equal(controls.className, "tb-controls directions");
+        assert.deepEqual(controls.children.map(button => button.textContent), ["◀", "▲", "▼", "▶", "ACTION"]);
+      }
+      if (game.id === "fuse-trail") assert.equal(controls.className, "tb-controls handheld compact");
+      if (game.id === "jelly-escape") assert.equal(controls.className, "tb-controls handheld");
       for(let k=0;k<60;k++)frame();
       session.pause();assert.equal(callbacks.size,0,game.id);
       session.resume();assert.equal(callbacks.size,1,game.id);
@@ -185,7 +192,7 @@ test("the handheld pad and right thumb buttons keep independent contacts", () =>
   const session = A.makeGame(api => ({
     draw() {},
     step() { samples.push([...api.held]); },
-  }), { title: "Handheld input test", controls: "flight", audio: { play() {} }, scoring: {} });
+  }), { title: "Handheld input test", controls: "maze", audio: { play() {} }, scoring: {} });
 
   try {
     const host = new Node("host");
