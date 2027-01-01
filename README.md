@@ -1,4 +1,25 @@
-<img src="logo.png" width="120" alt="ThunderBucket Arcade">
+<p align="center">
+  <img src="./4BF611A9-D097-4284-8096-1047B47CA97E.png" width="180" alt="ThunderBucket Arcade">
+</p>
+
+<h1 align="center">ThunderBucket Arcade</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/PLATFORM-iOS-000000?style=for-the-badge&logo=apple&logoColor=white">
+  <img src="https://img.shields.io/badge/ARCADE-RETRO-FFB000?style=for-the-badge">
+  <img src="https://img.shields.io/badge/PLAY-OFFLINE-228B22?style=for-the-badge">
+  <img src="https://img.shields.io/badge/PRICE-FREE-8B5CF6?style=for-the-badge">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/JellyFangThunderBucket/ThunderBucket-Arcade?style=flat-square&color=orange">
+  <img src="https://img.shields.io/github/downloads/JellyFangThunderBucket/ThunderBucket-Arcade/total?style=flat-square&color=blue">
+  <img src="https://img.shields.io/github/stars/JellyFangThunderBucket/ThunderBucket-Arcade?style=flat-square&color=yellow">
+</p>
+
+<p align="center">
+  <b>INSERT COIN. PRESS START.</b>
+</p>
 
 # ThunderBucket Arcade
 
