@@ -8,7 +8,6 @@
   <img src="https://img.shields.io/badge/PLATFORM-iOS-000000?style=for-the-badge&logo=apple&logoColor=white">
   <img src="https://img.shields.io/badge/ARCADE-RETRO-FFB000?style=for-the-badge">
   <img src="https://img.shields.io/badge/PLAY-OFFLINE-228B22?style=for-the-badge">
-  <img src="https://img.shields.io/badge/PRICE-FREE-8B5CF6?style=for-the-badge">
 </p>
 
 <p align="center">
