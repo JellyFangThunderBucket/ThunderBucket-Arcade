@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./4BF611A9-D097-4284-8096-1047B47CA97E.png" width="180" alt="ThunderBucket Arcade">
+  <img src="./FD4C71EC-6E2B-400D-B2AD-B58DD95798DA.png" width="180" alt="ThunderBucket Arcade">
 </p>
 
 <h1 align="center">ThunderBucket Arcade</h1>
